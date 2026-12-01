@@ -588,7 +588,7 @@
             { key:'imp_wv', name:'충격파 내전압시험', ref:'7.3.7.2', crit:'150kV(1.2×50㎲)', sampFn:S.note2_efi, exemptSA:true },
             { key:'pd', name:'부분방전시험', ref:'7.3.9', crit:'20pC 이하', unit:'pC', thr:{v:20,dir:'le'}, pdPhase:true, sampFn:S.note2_efi },
             { key:'ctrl_ac', name:'제어회로 상용주파 내전압', ref:'7.3.20.1', crit:'2kV·1분', full:true },
-            { key:'seal', name:'본체 밀봉시험', ref:'7.3.24', crit:'IP X8 1h→건조내전압', sampFn:S.per(50), exemptSA:true },
+            { key:'seal', name:'본체 밀봉시험', ref:'7.3.24', crit:'IP X8 1h→건조내전압', sampFn:S.per(50) },   // S·A 면제는 26년 품질등급제 발표 후 적용
             { key:'ir', name:'절연저항 측정(제어회로)', ref:'7.3.12', crit:'측정', full:true },
           ]},
           { key:'func', title:'동작·기능시험', items:[
@@ -610,7 +610,7 @@
             { key:'plate', name:'취부금구 도금시험', ref:'7.3.30', crit:'취부금구 70㎛↑ · 볼트·너트 50㎛↑', plating:true, unit:'㎛', sampFn:S.per(50) },
           ]},
         ],
-        exemptKeys:['imp_wv','av','ai','seal'],
+        exemptKeys:['imp_wv','av','ai'],
       },
       {
         id:'HSSB', gsNo:'GS-5925-0162', name:'25.8kV 고속도다회로차단기(지중용)',
