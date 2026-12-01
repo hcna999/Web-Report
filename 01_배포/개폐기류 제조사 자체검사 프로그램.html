@@ -284,7 +284,6 @@
             { key:'paint', name:'도장시험', ref:'7.2.34', crit:'두께 60㎛ 이상 · 밀착성·충돌·부착력 이상없음', critP:'광고물 부착방지(P)형 — 두께 120㎛ 이상 · 밀착성·충돌·부착력 이상없음', unit:'㎛', paintTest:true, thr:{v:60,dir:'ge'}, thrP:{v:120,dir:'ge'}, sampFn:S.note15_dry },
             { key:'steel', name:'강판 재질시험(기계·화학)', ref:'7.2.31', crit:'KS D 3705', cert:true, noDate:true, cycle:'년 1회' },
             { key:'pt', name:'전압변성장치(PT) 시험', ref:'7.2.20', crit:'IEC 61869-3/PT업체 성적서(검수 매50대)', cert:true, noDate:true, cycle:'성적서 대체', autoOnly:true },
-            { key:'oring', name:'밀봉재(O-링) 재질시험', ref:'7.2.19', crit:'KS B 2805 3종/4종C(성적서)', cert:true, cycle:'성적서 대체' },
           ]},
         ],
         exemptKeys:['imp_wv','av','ai'],
@@ -556,9 +555,7 @@
           { key:'etc', title:'재질·부품시험(별첨)', items:[
             { key:'steel', name:'강판 재질시험(기계·화학)', ref:'7.3.34', crit:'KS D 3705/Mill Sheet', cert:true, noDate:true, cycle:'성적서 대체' },
             { key:'plate', name:'취부금구 도금시험', ref:'7.3.36', crit:'취부금구 70㎛↑ · 볼트·너트 50㎛↑', plating:true, unit:'㎛', sampFn:S.per(50) },
-            { key:'bushing', name:'폴리머 부싱시험', ref:'7.3.21', crit:'KS/IEC/ANSI 전14항목(성적서)', cert:true, cycle:'성적서 대체' },
             { key:'cover', name:'부싱단자 절연커버 시험', ref:'7.3.23', crit:'ES-5970-0042(성적서)', cert:true, noDate:true, cycle:'성적서 대체' },
-            { key:'downline', name:'특고압 인하용 전선 성능시험', ref:'ES-6145-0022', crit:'ES-6145-0022/ES-5925-0003(성적서)', cert:true, cycle:'성적서 대체' },
           ]},
         ],
         exemptKeys:['av','ai'],
