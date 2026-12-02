@@ -801,8 +801,8 @@
           ]},
           { key:'func', title:'동작·기능시험', items:[
             { key:'novolt', name:'무전압 개폐시험', ref:'7.2.6', crit:'검수 10회 이상없음', full:true },
-            { key:'mintrip', name:'최소동작전류 시험', ref:'7.2.19', crit:'정정치 ±10%(3상중1상·최소/중간/최대)', unit:'A', minTrip:true, sampFn:S.per(10) },
-            { key:'tc', name:'T-C 특성시험', ref:'7.2.20', crit:'150/300/500/1000% 요소별 이상없음', unit:'ms', tcTest:true, simpleJdg:true, tcTol:'rc', tcPcts:[150,300,500,1000], sampFn:S.per(10) },
+            { key:'mintrip', name:'최소동작전류 시험', ref:'7.2.19', crit:'정정치 ±10%(3상중1상·최소/중간/최대)', unit:'A', minTrip:true, perCB:true, sampFn:S.per(10) },
+            { key:'tc', name:'T-C 특성시험', ref:'7.2.20', crit:'150/300/500/1000% 요소별 이상없음', unit:'ms', tcTest:true, simpleJdg:true, perCB:true, tcTol:'rc', tcPcts:[150,300,500,1000], sampFn:S.per(10) },
             { key:'ctrl_ac', name:'제어회로 상용주파 내전압', ref:'7.2.21.1', crit:'IEC 62271-111 6.10항', sampFn:S.per(10) },
             { key:'sys', name:'시스템 연결동작 시험', ref:'7.2.22', crit:'6.3.4·6.8항(방향성 보호기능 포함)', full:true },
           ]},
@@ -1297,40 +1297,46 @@
     // EFI는 정정치 90%에서 부동작 확인란(noOp)이 추가된다.
     const MT_GROUPS=[ {k:'sc',title:'가. 단락 요소',ph:'BΦ'}, {k:'gf',title:'나. 지락 요소',ph:'NΦ'} ];
     const MT_ROWS=[1,2,3];
-    // ===== 차단기(CB)별 분리 =====
+    // ===== 차단기(CB)별 측정치 =====
     // 다회로차단기처럼 한 대에 차단부가 여러 개인 규격은 형식명의 'n차단형'에서
-    // 차단기 수를 읽어 최소동작전류·T-C 특성시험을 CB1·CB2·CB3로 나눠 입력받는다.
-    // CB1은 기존 필드명(mt_sc_s1 …)을 그대로 써서 예전에 저장한 성적서도 값이 살아난다.
+    // 차단기 수를 읽어 최소동작전류·T-C 특성시험의 '측정치' 칸만 CB1·CB2·CB3로 나눈다.
+    // 정정치·동작기준치는 차단부가 함께 쓰므로 행마다 한 번만 입력한다.
+    // CB1은 기존 필드명(mt_sc_m1 / tc_sc_j …) 그대로여서 예전에 저장한 성적서도 값이 살아난다.
     function cbCount(){
       const m=String((CUR||{}).variant||'').match(/(\d+)\s*차단형/);
       const n=m?Number(m[1]):1;
       return (isFinite(n)&&n>0)?n:1;
     }
-    function mtGroupsOf(it){
-      if(!it || !it.perCB) return MT_GROUPS;
-      const out=[];
-      for(let c=1;c<=cbCount();c++) MT_GROUPS.forEach(g=>out.push({
-        k: (c===1? g.k : 'cb'+c+'_'+g.k), title:'CB'+c+' · '+g.title, ph:g.ph }));
-      return out;
+    function cbsOf(it){
+      if(!it || !it.perCB) return [1];
+      const out=[]; for(let c=1;c<=cbCount();c++) out.push(c); return out;
     }
-    function mtKey(g,i,t){ return `mt_${g}_${t}${i}`; }            // t: s=정정치, m=측정치, n=부동작
+    function cbPfx(c){ return (!c||c===1)?'':('cb'+c+'_'); }       // CB1은 접두어 없이 기존 필드명 유지
+    function cbTag(c,cbs){ return (cbs&&cbs.length>1)?` CB${c}`:''; }
+    function mtKey(g,i,t,c){ return `mt_${cbPfx(c)}${g}_${t}${i}`; }   // t: s=정정치, m=측정치, n=부동작
     function mtRange(set){
       const v=Number(set);
       if(!isFinite(v)||String(set).trim()==='') return null;
       return { lo:Math.round(v*0.9*10)/10, hi:Math.round(v*1.1*10)/10 };
     }
-    function mtRowJdg(f,g,i){
-      const r=mtRange(f[mtKey(g,i,'s')]); const m=f[mtKey(g,i,'m')];
-      if(!r||m===undefined||String(m).trim()===''||!isFinite(Number(m))) return '';
-      const v=Number(m);
-      return (v>=r.lo && v<=r.hi)?'양호':'불량';
+    // 정정치는 차단부 공용, 측정치는 CB별 — 하나라도 범위를 벗어나면 불량이고
+    // CB를 전부 적어야 양호가 된다(일부만 적힌 동안은 미판정).
+    function mtRowJdg(f,g,i,cbs){
+      const r=mtRange(f[mtKey(g,i,'s')]); if(!r) return '';
+      const list=(cbs&&cbs.length)?cbs:[1]; let n=0;
+      for(const c of list){
+        const m=f[mtKey(g,i,'m',c)];
+        if(m===undefined||String(m).trim()===''||!isFinite(Number(m))) continue;
+        n++; if(Number(m)<r.lo||Number(m)>r.hi) return '불량';
+      }
+      return n===list.length?'양호':'';
     }
     function mtFields(st,sn){ return (((st.res||{})[sn])||{}).fields||{}; }
     // 입력된 행만 판정하고, 한 행도 없으면 미판정
     function mtAuto(it,st,sn){
-      const f=mtFields(st,sn); let any=false,bad=false;
-      mtGroupsOf(it).forEach(g=>MT_ROWS.forEach(i=>{
-        const j=mtRowJdg(f,g.k,i); if(j){ any=true; if(j==='불량') bad=true; } }));
+      const f=mtFields(st,sn); const cbs=cbsOf(it); let any=false,bad=false;
+      MT_GROUPS.forEach(g=>MT_ROWS.forEach(i=>{
+        const j=mtRowJdg(f,g.k,i,cbs); if(j){ any=true; if(j==='불량') bad=true; } }));
       return any?(bad?'불량':'양호'):'';
     }
     // ===== T-C 특성시험(tcTest) — 동작기준치(T-C곡선값)·허용범위·측정치 =====
@@ -1340,7 +1346,7 @@
     //   R/C : ±5% 와 ±20ms 중 큰 쪽
     const TC_PCTS_DEFAULT=[150,300,600,1000];
     const TC_ARCING_MS=8;                                   // 각주: Arcing time 8ms (기준치에서 제외)
-    function tcKey(g,t,i){ return i===undefined?`tc_${g}_${t}`:`tc_${g}_${t}${i}`; }
+    function tcKey(g,t,i,c){ return i===undefined?`tc_${cbPfx(c)}${g}_${t}`:`tc_${cbPfx(c)}${g}_${t}${i}`; }
     function tcRange(base, rule){
       const v=Number(base);
       if(!isFinite(v)||String(base).trim()==='') return null;
@@ -1349,18 +1355,24 @@
       else             tol = Math.max(v*0.05, 20);           // R/C 기본
       return { lo:Math.round((v-tol)*10)/10, hi:Math.round((v+tol)*10)/10 };
     }
-    function tcRowJdg(f,g,i,rule){
-      const r=tcRange(f[tcKey(g,'b',i)], rule); const m=f[tcKey(g,'m',i)];
-      if(!r||m===undefined||String(m).trim()===''||!isFinite(Number(m))) return '';
-      const v=Number(m);
-      return (v>=r.lo && v<=r.hi)?'양호':'불량';
+    // 동작기준치는 차단부 공용, 측정치는 CB별 (최소동작전류와 같은 규칙)
+    function tcRowJdg(f,g,i,rule,cbs){
+      const r=tcRange(f[tcKey(g,'b',i)], rule); if(!r) return '';
+      const list=(cbs&&cbs.length)?cbs:[1]; let n=0;
+      for(const c of list){
+        const m=f[tcKey(g,'m',i,c)];
+        if(m===undefined||String(m).trim()===''||!isFinite(Number(m))) continue;
+        n++; if(Number(m)<r.lo||Number(m)>r.hi) return '불량';
+      }
+      return n===list.length?'양호':'';
     }
     function tcFields(st,sn){ return (((st.res||{})[sn])||{}).fields||{}; }
     function tcPcts(it){ return (it&&Array.isArray(it.tcPcts)&&it.tcPcts.length)?it.tcPcts:TC_PCTS_DEFAULT; }
     function tcAuto(it,st,sn){
-      const f=tcFields(st,sn); const rule=(it||{}).tcTol||'rc'; let any=false,bad=false;
-      mtGroupsOf(it).forEach(g=>tcPcts(it).forEach((_,i)=>{
-        const j=tcRowJdg(f,g.k,i+1,rule); if(j){ any=true; if(j==='불량') bad=true; } }));
+      const f=tcFields(st,sn); const rule=(it||{}).tcTol||'rc'; const cbs=cbsOf(it);
+      let any=false,bad=false;
+      MT_GROUPS.forEach(g=>tcPcts(it).forEach((_,i)=>{
+        const j=tcRowJdg(f,g.k,i+1,rule,cbs); if(j){ any=true; if(j==='불량') bad=true; } }));
       return any?(bad?'불량':'양호'):'';
     }
     // ===== Sequence Test(seqTest) — 회차별 동작시간 + 재폐로·복귀시간 =====
@@ -1438,17 +1450,23 @@
 
     // ===== T-C·Sequence 간이판정(simpleJdg) =====
     // 리클로저·EFI는 수치를 옮겨 적지 않고 요소별로 양호/불량만 기입한다.
-    function tcSimpleRows(it){ return mtGroupsOf(it).map(g=>({ k:'tc_'+g.k+'_j', lab:g.title, ph:g.ph })); }
+    // 행은 요소(단락·지락), 칸은 차단기(CB)별 판정 — ks가 그 행의 CB별 필드 목록이다.
+    function tcSimpleRows(it){
+      const cbs=cbsOf(it);
+      return MT_GROUPS.map(g=>({ lab:g.title, ph:g.ph,
+        ks: cbs.map(c=>({ cb:c, k:'tc_'+cbPfx(c)+g.k+'_j' })) }));
+    }
     function sqSimpleRows(){
-      return MT_GROUPS.map(g=>({ k:'sq_'+g.k+'_j', lab:g.title+' — 1000%', ph:g.ph }))
-        .concat(SQ_TIMES.map(x=>({ k:'sq_t_'+x.k+'_j', lab:x.lab, ph:'' })));
+      return MT_GROUPS.map(g=>({ lab:g.title+' — 1000%', ph:g.ph, ks:[{cb:1,k:'sq_'+g.k+'_j'}] }))
+        .concat(SQ_TIMES.map(x=>({ lab:x.lab, ph:'', ks:[{cb:1,k:'sq_t_'+x.k+'_j'}] })));
     }
     function simpleRowsOf(it){ return it.tcTest ? tcSimpleRows(it) : sqSimpleRows(); }
+    function simpleKeys(it){ return simpleRowsOf(it).reduce((a,r)=>a.concat(r.ks),[]); }
     function simpleFields(st,sn){ return (((st.res||{})[sn])||{}).fields||{}; }
     function simpleAuto(it,st,sn){
-      const f=simpleFields(st,sn); const rows=simpleRowsOf(it);
-      if(!rows.every(r=>!!f[r.k])) return '';
-      return rows.every(r=>f[r.k]==='양호') ? '양호' : '불량';
+      const f=simpleFields(st,sn); const all=simpleKeys(it);
+      if(!all.every(x=>!!f[x.k])) return '';
+      return all.every(x=>f[x.k]==='양호') ? '양호' : '불량';
     }
 
     // ===== 취부금구 도금시험(plating) — 부위별 도막두께 평균치 입력 =====
@@ -2368,19 +2386,19 @@
       }
       // 최소동작전류시험 — 정정치 입력 → 허용범위(±10%) 자동 계산 → 측정치와 비교
       if(it.minTrip){
-        const u=it.unit||'A';
+        const u=it.unit||'A'; const cbs=cbsOf(it);
         return serials.map(sn=>{
           const f=mtFields(st,sn); const aj=mtAuto(it,st,sn);
-          const grp=mtGroupsOf(it).map(g=>`
+          const grp=MT_GROUPS.map(g=>`
             <div style="margin:6px 0 2px;font-size:11px;font-weight:700">${g.title} <span class="muted">(${g.ph})</span></div>
-            <table class="rgrid tbl"><tr><th>정정치(${u})</th>${it.noOp?`<th>정정치 90%<br>부동작 확인</th>`:''}<th>허용범위(${u})</th><th>측정치(${u})</th><th>판정</th></tr>
+            <table class="rgrid tbl"><tr><th>정정치(${u})</th>${it.noOp?cbs.map(c=>`<th>정정치 90%<br>부동작 확인${cbTag(c,cbs)}</th>`).join(''):''}<th>허용범위(${u})</th>${cbs.map(c=>`<th>측정치${cbTag(c,cbs)}(${u})</th>`).join('')}<th>판정</th></tr>
               ${MT_ROWS.map(i=>{
-                const r=mtRange(f[mtKey(g.k,i,'s')]); const j=mtRowJdg(f,g.k,i);
+                const r=mtRange(f[mtKey(g.k,i,'s')]); const j=mtRowJdg(f,g.k,i,cbs);
                 return `<tr>
                   <td><input data-k="${it.key}" data-sn="${sn}" data-fld="${mtKey(g.k,i,'s')}" value="${f[mtKey(g.k,i,'s')]||''}" style="width:76px"></td>
-                  ${it.noOp?`<td>${selBox2(it.key,sn,mtKey(g.k,i,'n'),['','부동작','동작'],f[mtKey(g.k,i,'n')]||'')}</td>`:''}
+                  ${it.noOp?cbs.map(c=>`<td>${selBox2(it.key,sn,mtKey(g.k,i,'n',c),['','부동작','동작'],f[mtKey(g.k,i,'n',c)]||'')}</td>`).join(''):''}
                   <td data-mtrange="${it.key}|${sn}|${g.k}|${i}" class="muted">${r?`${r.lo} ~ ${r.hi}`:'-'}</td>
-                  <td><input data-k="${it.key}" data-sn="${sn}" data-fld="${mtKey(g.k,i,'m')}" value="${f[mtKey(g.k,i,'m')]||''}" style="width:76px"></td>
+                  ${cbs.map(c=>`<td><input data-k="${it.key}" data-sn="${sn}" data-fld="${mtKey(g.k,i,'m',c)}" value="${f[mtKey(g.k,i,'m',c)]||''}" style="width:76px"></td>`).join('')}
                   <td data-mtjdg="${it.key}|${sn}|${g.k}|${i}"><span class="autojdg ${j==='양호'?'aj-good':j==='불량'?'aj-bad':'aj-none'}">${j||'-'}</span></td>
                 </tr>`; }).join('')}
             </table>`).join('');
@@ -2394,12 +2412,15 @@
       // T-C·Sequence 간이판정 — 요소별 양호/불량만 기입
       if((it.tcTest||it.seqTest) && it.simpleJdg){
         const rows=simpleRowsOf(it);
+        const nCB=rows.reduce((m,r)=>Math.max(m,r.ks.length),1);
+        const heads=(nCB>1)?rows[0].ks.map(x=>`<th>CB${x.cb} 판정</th>`).join(''):'<th>판정</th>';
         return serials.map(sn=>{
           const f=simpleFields(st,sn); const aj=simpleAuto(it,st,sn);
           return `<div style="margin-bottom:8px"><div class="muted" style="font-size:11px;margin-bottom:3px">제조번호 <b>${sn}</b></div>
-            <table class="rgrid tbl"><tr><th style="min-width:150px">확인 요소</th><th>판정</th></tr>
+            <table class="rgrid tbl"><tr><th style="min-width:150px">확인 요소</th>${heads}</tr>
               ${rows.map(r=>`<tr><td style="text-align:left">${r.lab}${r.ph?` <span class="muted">(${r.ph})</span>`:''}</td>
-                <td>${selBox2(it.key,sn,r.k,['','양호','불량'],f[r.k]||'')}</td></tr>`).join('')}
+                ${r.ks.map(x=>`<td>${selBox2(it.key,sn,x.k,['','양호','불량'],f[x.k]||'')}</td>`).join('')}
+                ${r.ks.length<nCB?`<td colspan="${nCB-r.ks.length}" class="muted">-</td>`:''}</tr>`).join('')}
             </table>
             <div class="row" style="gap:10px;margin-top:4px;align-items:center">
               <span class="muted" style="font-size:11px">종합 <span data-simpleauto="${it.key}|${sn}" class="autojdg ${aj==='양호'?'aj-good':aj==='불량'?'aj-bad':'aj-none'}">${aj||'-'}</span></span>
@@ -2453,18 +2474,18 @@
       }
       // T-C 특성시험 — 정정치·동작기준치 입력 → 인가치·허용범위 자동 → 측정치 비교
       if(it.tcTest){
-        const rule=it.tcTol||'rc'; const pcts=tcPcts(it);
+        const rule=it.tcTol||'rc'; const pcts=tcPcts(it); const cbs=cbsOf(it);
         return serials.map(sn=>{
           const f=tcFields(st,sn); const aj=tcAuto(it,st,sn);
-          const grp=mtGroupsOf(it).map(g=>{
+          const grp=MT_GROUPS.map(g=>{
             const set=f[tcKey(g.k,'set')];
             return `
             <div style="margin:6px 0 2px;font-size:11px;font-weight:700">${g.title} <span class="muted">(${g.ph})</span>
               &nbsp;정정치(A) <input data-k="${it.key}" data-sn="${sn}" data-fld="${tcKey(g.k,'set')}" value="${set||''}" style="width:70px"></div>
-            <table class="rgrid tbl"><tr><th>인가치(%)</th><th>인가치(A)</th><th>동작기준치(ms)<br><span class="muted" style="font-weight:400">T-C 곡선값</span></th><th>허용범위(ms)</th><th>Arcing 제외(ms)</th><th>측정치(ms)</th><th>판정</th></tr>
+            <table class="rgrid tbl"><tr><th>인가치(%)</th><th>인가치(A)</th><th>동작기준치(ms)<br><span class="muted" style="font-weight:400">T-C 곡선값</span></th><th>허용범위(ms)</th><th>Arcing 제외(ms)</th>${cbs.map(c=>`<th>측정치${cbTag(c,cbs)}(ms)</th>`).join('')}<th>판정</th></tr>
               ${pcts.map((p,idx)=>{ const i=idx+1;
                 const applied=(isFinite(Number(set))&&String(set).trim()!=='')?Math.round(Number(set)*p/100*10)/10:'';
-                const b=f[tcKey(g.k,'b',i)]; const rg=tcRange(b,rule); const j=tcRowJdg(f,g.k,i,rule);
+                const b=f[tcKey(g.k,'b',i)]; const rg=tcRange(b,rule); const j=tcRowJdg(f,g.k,i,rule,cbs);
                 const ex=(isFinite(Number(b))&&String(b).trim()!=='')?Math.round((Number(b)-TC_ARCING_MS)*10)/10:'';
                 return `<tr>
                   <td>${p}%</td>
@@ -2472,7 +2493,7 @@
                   <td><input data-k="${it.key}" data-sn="${sn}" data-fld="${tcKey(g.k,'b',i)}" value="${b||''}" style="width:88px"></td>
                   <td data-tcrange="${it.key}|${sn}|${g.k}|${i}" class="muted">${rg?`${rg.lo} ~ ${rg.hi}`:'-'}</td>
                   <td data-tcex="${it.key}|${sn}|${g.k}|${i}" class="muted">${ex!==''?ex:'-'}</td>
-                  <td><input data-k="${it.key}" data-sn="${sn}" data-fld="${tcKey(g.k,'m',i)}" value="${f[tcKey(g.k,'m',i)]||''}" style="width:88px"></td>
+                  ${cbs.map(c=>`<td><input data-k="${it.key}" data-sn="${sn}" data-fld="${tcKey(g.k,'m',i,c)}" value="${f[tcKey(g.k,'m',i,c)]||''}" style="width:88px"></td>`).join('')}
                   <td data-tcjdg="${it.key}|${sn}|${g.k}|${i}"><span class="autojdg ${j==='양호'?'aj-good':j==='불량'?'aj-bad':'aj-none'}">${j||'-'}</span></td>
                 </tr>`; }).join('')}
             </table>`;}).join('');
@@ -2615,7 +2636,7 @@
           const st=STATE[it.key]; if(!st||!Array.isArray(st.serials)) return;
           st.res=st.res||{};
           st.serials.forEach(sn=>{ const r=st.res[sn]=st.res[sn]||{}; r.fields=r.fields||{};
-            simpleRowsOf(it).forEach(row=>{ if(!r.fields[row.k]) r.fields[row.k]='양호'; });
+            simpleKeys(it).forEach(x=>{ if(!r.fields[x.k]) r.fields[x.k]='양호'; });
             r.jdg=simpleAuto(it,st,sn); });
           return;
         }
@@ -2884,8 +2905,8 @@
             }
             if(fld.indexOf('tc_')===0){                       // T-C 특성: 동작기준치 기준 허용범위·인가치 재계산
               const item=(CUR.spec.steps.flatMap(x=>x.items)).find(i=>i.key===k);
-              const rule=(item||{}).tcTol||'rc'; const ff=tcFields(s,sn);
-              mtGroupsOf(item).forEach(g=>{
+              const rule=(item||{}).tcTol||'rc'; const ff=tcFields(s,sn); const cbs=cbsOf(item);
+              MT_GROUPS.forEach(g=>{
                 const set=ff[tcKey(g.k,'set')];
                 tcPcts(item).forEach((p,idx)=>{ const i=idx+1;
                   const aEl=host.querySelector(`[data-tcapp="${k}|${sn}|${g.k}|${i}"]`);
@@ -2896,7 +2917,7 @@
                   const xEl=host.querySelector(`[data-tcex="${k}|${sn}|${g.k}|${i}"]`);
                   if(xEl){ const ex=(isFinite(Number(b))&&String(b).trim()!=='')?Math.round((Number(b)-TC_ARCING_MS)*10)/10:''; xEl.textContent=ex!==''?ex:'-'; }
                   const jEl=host.querySelector(`[data-tcjdg="${k}|${sn}|${g.k}|${i}"] .autojdg`);
-                  if(jEl){ const j=tcRowJdg(ff,g.k,i,rule); jEl.textContent=j||'-';
+                  if(jEl){ const j=tcRowJdg(ff,g.k,i,rule,cbs); jEl.textContent=j||'-';
                     jEl.className='autojdg '+(j==='양호'?'aj-good':j==='불량'?'aj-bad':'aj-none'); }
                 });
               });
@@ -2907,12 +2928,12 @@
             }
             if(fld.indexOf('mt_')===0){                       // 최소동작전류: 정정치 ±10% 대비 측정치
               const item=(CUR.spec.steps.flatMap(x=>x.items)).find(i=>i.key===k);
-              const ff=mtFields(s,sn);
-              mtGroupsOf(item).forEach(g=>MT_ROWS.forEach(i=>{
+              const ff=mtFields(s,sn); const cbs=cbsOf(item);
+              MT_GROUPS.forEach(g=>MT_ROWS.forEach(i=>{
                 const rEl=host.querySelector(`[data-mtrange="${k}|${sn}|${g.k}|${i}"]`);
                 if(rEl){ const rg=mtRange(ff[mtKey(g.k,i,'s')]); rEl.textContent=rg?`${rg.lo} ~ ${rg.hi}`:'-'; }
                 const jEl=host.querySelector(`[data-mtjdg="${k}|${sn}|${g.k}|${i}"] .autojdg`);
-                if(jEl){ const j=mtRowJdg(ff,g.k,i); jEl.textContent=j||'-';
+                if(jEl){ const j=mtRowJdg(ff,g.k,i,cbs); jEl.textContent=j||'-';
                   jEl.className='autojdg '+(j==='양호'?'aj-good':j==='불량'?'aj-bad':'aj-none'); }
               }));
               const aj=mtAuto(item,s,sn);
@@ -3300,7 +3321,7 @@
             thrV: it.paintTest?pnThrV(it):undefined,
             noOp: it.minTrip?!!it.noOp:undefined,
             tcTol: (it.tcTest||it.seqTest)?(it.tcTol||'rc'):undefined, tcPcts: it.tcTest?tcPcts(it):undefined,
-            mtGroups: (it.minTrip||it.tcTest)?mtGroupsOf(it):undefined,   // CB별 분리 규격의 구분 목록
+            cbs: (it.minTrip||it.tcTest)?cbsOf(it):undefined,   // 측정치를 나눠 적는 차단기(CB) 번호
             shield: it.pdPhase?!!st.shield:undefined, openAdd: it.pdPhase?!!st.openAdd:undefined, noGapji: !!it.noGapji,
             naOpt: it.naOption?!!st.naOpt:undefined,
             periodicOnly: it.periodicOnly?true:undefined,
@@ -3996,24 +4017,26 @@
       const F = sn => (((it.res || {})[sn]) || {}).fields || {};
       const rows = [];
       const push = (grp, lab, fn) => rows.push({ grp, lab, get: fn });
-      const MG = (Array.isArray(it.mtGroups) && it.mtGroups.length) ? it.mtGroups : MT_GROUPS;
+      const CBS = (Array.isArray(it.cbs) && it.cbs.length) ? it.cbs : [1];
+      const tag = c => cbTag(c, CBS);
       if (it.kind === 'minTrip') {
-        MG.forEach(g => MT_ROWS.forEach(i => {
+        MT_GROUPS.forEach(g => MT_ROWS.forEach(i => {
           push(g.title, `${i}단 정정치(A)`, sn => F(sn)[mtKey(g.k, i, 's')]);
-          if (it.noOp) push(g.title, `${i}단 90% 부동작`, sn => F(sn)[mtKey(g.k, i, 'n')]);
+          if (it.noOp) CBS.forEach(c => push(g.title, `${i}단 90% 부동작${tag(c)}`, sn => F(sn)[mtKey(g.k, i, 'n', c)]));
           push(g.title, `${i}단 허용범위(A)`, sn => { const r = mtRange(F(sn)[mtKey(g.k, i, 's')]); return r ? `${r.lo} ~ ${r.hi}` : ''; });
-          push(g.title, `${i}단 측정치(A)`, sn => F(sn)[mtKey(g.k, i, 'm')]);
-          push(g.title, `${i}단 판정`, sn => mtRowJdg(F(sn), g.k, i));
+          CBS.forEach(c => push(g.title, `${i}단 측정치${tag(c)}(A)`, sn => F(sn)[mtKey(g.k, i, 'm', c)]));
+          push(g.title, `${i}단 판정`, sn => mtRowJdg(F(sn), g.k, i, CBS));
         }));
       } else if ((it.kind === 'tcTest' || it.kind === 'seqTest') && it.simpleJdg) {
         const rows2 = (it.kind === 'tcTest')
-          ? MG.map(g => ({ k: 'tc_' + g.k + '_j', lab: g.title, ph: g.ph }))
+          ? MT_GROUPS.reduce((a, g) => a.concat(CBS.map(c =>
+              ({ k: 'tc_' + cbPfx(c) + g.k + '_j', lab: g.title + tag(c), ph: g.ph }))), [])
           : MT_GROUPS.map(g => ({ k: 'sq_' + g.k + '_j', lab: g.title + ' — 1000%', ph: g.ph }))
               .concat(SQ_TIMES.map(x => ({ k: 'sq_t_' + x.k + '_j', lab: x.lab, ph: '' })));
         rows2.forEach(r => push('확인 요소', r.lab + (r.ph ? ` (${r.ph})` : ''), sn => F(sn)[r.k]));
       } else if (it.kind === 'tcTest') {
         const pcts = (Array.isArray(it.tcPcts) && it.tcPcts.length) ? it.tcPcts : TC_PCTS_DEFAULT;
-        MG.forEach(g => {
+        MT_GROUPS.forEach(g => {
           push(g.title, '정정치(A)', sn => F(sn)[tcKey(g.k, 'set')]);
           pcts.forEach((p, idx) => {
             const i = idx + 1;
@@ -4021,8 +4044,8 @@
               return (isFinite(Number(s)) && String(s).trim() !== '') ? Math.round(Number(s) * p / 100 * 10) / 10 : ''; });
             push(g.title, `${p}% 동작기준치(ms)`, sn => F(sn)[tcKey(g.k, 'b', i)]);
             push(g.title, `${p}% 허용범위(ms)`, sn => { const r = tcRange(F(sn)[tcKey(g.k, 'b', i)], rule); return r ? `${r.lo} ~ ${r.hi}` : ''; });
-            push(g.title, `${p}% 측정치(ms)`, sn => F(sn)[tcKey(g.k, 'm', i)]);
-            push(g.title, `${p}% 판정`, sn => tcRowJdg(F(sn), g.k, i, rule));
+            CBS.forEach(c => push(g.title, `${p}% 측정치${tag(c)}(ms)`, sn => F(sn)[tcKey(g.k, 'm', i, c)]));
+            push(g.title, `${p}% 판정`, sn => tcRowJdg(F(sn), g.k, i, rule, CBS));
           });
         });
       } else if (it.kind === 'seqTest') {
