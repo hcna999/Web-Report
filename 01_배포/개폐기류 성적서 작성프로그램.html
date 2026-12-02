@@ -763,8 +763,8 @@
           ]},
           { key:'func', title:'동작·기능시험', items:[
             { key:'novolt', name:'무전압 개폐시험', ref:'7.2.6', crit:'검수 10회 이상없음', full:true },
-            { key:'mintrip', name:'최소동작전류 시험', ref:'7.2.19', crit:'정정치 ±10%(3상중1상)', unit:'A', minTrip:true, sampFn:S.per(20) },
-            { key:'tc', name:'T-C 특성시험', ref:'7.2.20', crit:'150/300/500/1000% 요소별 이상없음', unit:'ms', tcTest:true, simpleJdg:true, tcTol:'rc', tcPcts:[150,300,500,1000], sampFn:S.per(20) },
+            { key:'mintrip', name:'최소동작전류 시험', ref:'7.2.19', crit:'정정치 ±10%(3상중1상)', unit:'A', minTrip:true, perCB:true, sampFn:S.per(20) },
+            { key:'tc', name:'T-C 특성시험', ref:'7.2.20', crit:'150/300/500/1000% 요소별 이상없음', unit:'ms', tcTest:true, simpleJdg:true, perCB:true, tcTol:'rc', tcPcts:[150,300,500,1000], sampFn:S.per(20) },
             { key:'ctrl_ac', name:'제어회로 상용주파 내전압', ref:'7.2.21.1', crit:'IEC 62271-111 6.10항', sampFn:S.per(20) },
             { key:'sys', name:'시스템 연결동작 시험', ref:'7.2.22', crit:'6.6항(무전압개폐 3회)', full:true },
           ]},
@@ -1297,6 +1297,22 @@
     // EFI는 정정치 90%에서 부동작 확인란(noOp)이 추가된다.
     const MT_GROUPS=[ {k:'sc',title:'가. 단락 요소',ph:'BΦ'}, {k:'gf',title:'나. 지락 요소',ph:'NΦ'} ];
     const MT_ROWS=[1,2,3];
+    // ===== 차단기(CB)별 분리 =====
+    // 다회로차단기처럼 한 대에 차단부가 여러 개인 규격은 형식명의 'n차단형'에서
+    // 차단기 수를 읽어 최소동작전류·T-C 특성시험을 CB1·CB2·CB3로 나눠 입력받는다.
+    // CB1은 기존 필드명(mt_sc_s1 …)을 그대로 써서 예전에 저장한 성적서도 값이 살아난다.
+    function cbCount(){
+      const m=String((CUR||{}).variant||'').match(/(\d+)\s*차단형/);
+      const n=m?Number(m[1]):1;
+      return (isFinite(n)&&n>0)?n:1;
+    }
+    function mtGroupsOf(it){
+      if(!it || !it.perCB) return MT_GROUPS;
+      const out=[];
+      for(let c=1;c<=cbCount();c++) MT_GROUPS.forEach(g=>out.push({
+        k: (c===1? g.k : 'cb'+c+'_'+g.k), title:'CB'+c+' · '+g.title, ph:g.ph }));
+      return out;
+    }
     function mtKey(g,i,t){ return `mt_${g}_${t}${i}`; }            // t: s=정정치, m=측정치, n=부동작
     function mtRange(set){
       const v=Number(set);
@@ -1311,9 +1327,9 @@
     }
     function mtFields(st,sn){ return (((st.res||{})[sn])||{}).fields||{}; }
     // 입력된 행만 판정하고, 한 행도 없으면 미판정
-    function mtAuto(st,sn){
+    function mtAuto(it,st,sn){
       const f=mtFields(st,sn); let any=false,bad=false;
-      MT_GROUPS.forEach(g=>MT_ROWS.forEach(i=>{
+      mtGroupsOf(it).forEach(g=>MT_ROWS.forEach(i=>{
         const j=mtRowJdg(f,g.k,i); if(j){ any=true; if(j==='불량') bad=true; } }));
       return any?(bad?'불량':'양호'):'';
     }
@@ -1343,7 +1359,7 @@
     function tcPcts(it){ return (it&&Array.isArray(it.tcPcts)&&it.tcPcts.length)?it.tcPcts:TC_PCTS_DEFAULT; }
     function tcAuto(it,st,sn){
       const f=tcFields(st,sn); const rule=(it||{}).tcTol||'rc'; let any=false,bad=false;
-      MT_GROUPS.forEach(g=>tcPcts(it).forEach((_,i)=>{
+      mtGroupsOf(it).forEach(g=>tcPcts(it).forEach((_,i)=>{
         const j=tcRowJdg(f,g.k,i+1,rule); if(j){ any=true; if(j==='불량') bad=true; } }));
       return any?(bad?'불량':'양호'):'';
     }
@@ -1422,12 +1438,12 @@
 
     // ===== T-C·Sequence 간이판정(simpleJdg) =====
     // 리클로저·EFI는 수치를 옮겨 적지 않고 요소별로 양호/불량만 기입한다.
-    function tcSimpleRows(){ return MT_GROUPS.map(g=>({ k:'tc_'+g.k+'_j', lab:g.title, ph:g.ph })); }
+    function tcSimpleRows(it){ return mtGroupsOf(it).map(g=>({ k:'tc_'+g.k+'_j', lab:g.title, ph:g.ph })); }
     function sqSimpleRows(){
       return MT_GROUPS.map(g=>({ k:'sq_'+g.k+'_j', lab:g.title+' — 1000%', ph:g.ph }))
         .concat(SQ_TIMES.map(x=>({ k:'sq_t_'+x.k+'_j', lab:x.lab, ph:'' })));
     }
-    function simpleRowsOf(it){ return it.tcTest ? tcSimpleRows() : sqSimpleRows(); }
+    function simpleRowsOf(it){ return it.tcTest ? tcSimpleRows(it) : sqSimpleRows(); }
     function simpleFields(st,sn){ return (((st.res||{})[sn])||{}).fields||{}; }
     function simpleAuto(it,st,sn){
       const f=simpleFields(st,sn); const rows=simpleRowsOf(it);
@@ -2354,8 +2370,8 @@
       if(it.minTrip){
         const u=it.unit||'A';
         return serials.map(sn=>{
-          const f=mtFields(st,sn); const aj=mtAuto(st,sn);
-          const grp=MT_GROUPS.map(g=>`
+          const f=mtFields(st,sn); const aj=mtAuto(it,st,sn);
+          const grp=mtGroupsOf(it).map(g=>`
             <div style="margin:6px 0 2px;font-size:11px;font-weight:700">${g.title} <span class="muted">(${g.ph})</span></div>
             <table class="rgrid tbl"><tr><th>정정치(${u})</th>${it.noOp?`<th>정정치 90%<br>부동작 확인</th>`:''}<th>허용범위(${u})</th><th>측정치(${u})</th><th>판정</th></tr>
               ${MT_ROWS.map(i=>{
@@ -2440,7 +2456,7 @@
         const rule=it.tcTol||'rc'; const pcts=tcPcts(it);
         return serials.map(sn=>{
           const f=tcFields(st,sn); const aj=tcAuto(it,st,sn);
-          const grp=MT_GROUPS.map(g=>{
+          const grp=mtGroupsOf(it).map(g=>{
             const set=f[tcKey(g.k,'set')];
             return `
             <div style="margin:6px 0 2px;font-size:11px;font-weight:700">${g.title} <span class="muted">(${g.ph})</span>
@@ -2869,7 +2885,7 @@
             if(fld.indexOf('tc_')===0){                       // T-C 특성: 동작기준치 기준 허용범위·인가치 재계산
               const item=(CUR.spec.steps.flatMap(x=>x.items)).find(i=>i.key===k);
               const rule=(item||{}).tcTol||'rc'; const ff=tcFields(s,sn);
-              MT_GROUPS.forEach(g=>{
+              mtGroupsOf(item).forEach(g=>{
                 const set=ff[tcKey(g.k,'set')];
                 tcPcts(item).forEach((p,idx)=>{ const i=idx+1;
                   const aEl=host.querySelector(`[data-tcapp="${k}|${sn}|${g.k}|${i}"]`);
@@ -2892,14 +2908,14 @@
             if(fld.indexOf('mt_')===0){                       // 최소동작전류: 정정치 ±10% 대비 측정치
               const item=(CUR.spec.steps.flatMap(x=>x.items)).find(i=>i.key===k);
               const ff=mtFields(s,sn);
-              MT_GROUPS.forEach(g=>MT_ROWS.forEach(i=>{
+              mtGroupsOf(item).forEach(g=>MT_ROWS.forEach(i=>{
                 const rEl=host.querySelector(`[data-mtrange="${k}|${sn}|${g.k}|${i}"]`);
                 if(rEl){ const rg=mtRange(ff[mtKey(g.k,i,'s')]); rEl.textContent=rg?`${rg.lo} ~ ${rg.hi}`:'-'; }
                 const jEl=host.querySelector(`[data-mtjdg="${k}|${sn}|${g.k}|${i}"] .autojdg`);
                 if(jEl){ const j=mtRowJdg(ff,g.k,i); jEl.textContent=j||'-';
                   jEl.className='autojdg '+(j==='양호'?'aj-good':j==='불량'?'aj-bad':'aj-none'); }
               }));
-              const aj=mtAuto(s,sn);
+              const aj=mtAuto(item,s,sn);
               s.res[sn].jdg=aj;                               // 항목 판정은 종합값으로
               const aEl=host.querySelector(`[data-mtauto="${k}|${sn}"]`);
               if(aEl){ aEl.textContent=aj||'-'; aEl.className='autojdg '+(aj==='양호'?'aj-good':aj==='불량'?'aj-bad':'aj-none'); }
@@ -3284,6 +3300,7 @@
             thrV: it.paintTest?pnThrV(it):undefined,
             noOp: it.minTrip?!!it.noOp:undefined,
             tcTol: (it.tcTest||it.seqTest)?(it.tcTol||'rc'):undefined, tcPcts: it.tcTest?tcPcts(it):undefined,
+            mtGroups: (it.minTrip||it.tcTest)?mtGroupsOf(it):undefined,   // CB별 분리 규격의 구분 목록
             shield: it.pdPhase?!!st.shield:undefined, openAdd: it.pdPhase?!!st.openAdd:undefined, noGapji: !!it.noGapji,
             naOpt: it.naOption?!!st.naOpt:undefined,
             periodicOnly: it.periodicOnly?true:undefined,
@@ -3979,8 +3996,9 @@
       const F = sn => (((it.res || {})[sn]) || {}).fields || {};
       const rows = [];
       const push = (grp, lab, fn) => rows.push({ grp, lab, get: fn });
+      const MG = (Array.isArray(it.mtGroups) && it.mtGroups.length) ? it.mtGroups : MT_GROUPS;
       if (it.kind === 'minTrip') {
-        MT_GROUPS.forEach(g => MT_ROWS.forEach(i => {
+        MG.forEach(g => MT_ROWS.forEach(i => {
           push(g.title, `${i}단 정정치(A)`, sn => F(sn)[mtKey(g.k, i, 's')]);
           if (it.noOp) push(g.title, `${i}단 90% 부동작`, sn => F(sn)[mtKey(g.k, i, 'n')]);
           push(g.title, `${i}단 허용범위(A)`, sn => { const r = mtRange(F(sn)[mtKey(g.k, i, 's')]); return r ? `${r.lo} ~ ${r.hi}` : ''; });
@@ -3989,13 +4007,13 @@
         }));
       } else if ((it.kind === 'tcTest' || it.kind === 'seqTest') && it.simpleJdg) {
         const rows2 = (it.kind === 'tcTest')
-          ? MT_GROUPS.map(g => ({ k: 'tc_' + g.k + '_j', lab: g.title, ph: g.ph }))
+          ? MG.map(g => ({ k: 'tc_' + g.k + '_j', lab: g.title, ph: g.ph }))
           : MT_GROUPS.map(g => ({ k: 'sq_' + g.k + '_j', lab: g.title + ' — 1000%', ph: g.ph }))
               .concat(SQ_TIMES.map(x => ({ k: 'sq_t_' + x.k + '_j', lab: x.lab, ph: '' })));
         rows2.forEach(r => push('확인 요소', r.lab + (r.ph ? ` (${r.ph})` : ''), sn => F(sn)[r.k]));
       } else if (it.kind === 'tcTest') {
         const pcts = (Array.isArray(it.tcPcts) && it.tcPcts.length) ? it.tcPcts : TC_PCTS_DEFAULT;
-        MT_GROUPS.forEach(g => {
+        MG.forEach(g => {
           push(g.title, '정정치(A)', sn => F(sn)[tcKey(g.k, 'set')]);
           pcts.forEach((p, idx) => {
             const i = idx + 1;
