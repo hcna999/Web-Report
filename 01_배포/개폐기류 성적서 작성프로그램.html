@@ -407,10 +407,30 @@
     .summary-row { display: flex; margin-bottom: 8px; font-size: 12px; line-height: 1.5; }
     .summary-row .label { color: var(--muted); width: 70px; flex-shrink: 0; }
     .summary-row .value { color: var(--text); font-weight: 500; }
+
+    /* 최신버전 알림 막대 — 새 버전이 있을 때만 보인다.
+       인터넷이 막혀 있거나 version.json 을 못 읽으면 아무것도 뜨지 않는다. */
+    #updBar { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+      padding:9px 14px; font-size:13px; line-height:1.5;
+      background:#3a2a08; color:#fde68a; border-bottom:1px solid #78500f; }
+    #updBar[hidden] { display:none; }
+    #updBar b { font-weight:700; }
+    #updBar .upd-note { opacity:.85; }
+    #updBar a { color:#fcd34d; font-weight:700; text-decoration:underline; }
+    #updBar button { margin-left:auto; border:0; background:transparent; cursor:pointer;
+      font-size:18px; line-height:1; color:inherit; padding:0 4px; }
+    html[data-theme="light"] #updBar { background:#fef3c7; color:#78350f; border-bottom-color:#fcd34d; }
+    html[data-theme="light"] #updBar a { color:#92400e; }
   </style>
 </head>
 
 <body>
+  <!-- 최신버전 알림 — 아래 스크립트가 새 버전을 확인했을 때만 보이게 한다 -->
+  <div id="updBar" hidden>
+    <span id="updMsg"></span>
+    <a id="updLink" href="https://hcna999.github.io/Web-Report/" target="_blank" rel="noopener">새 버전 받기</a>
+    <button type="button" id="updClose" title="이 버전 알림 닫기">&times;</button>
+  </div>
   <div class="wrap">
     <div class="topbar">
       <div class="brand">
@@ -525,17 +545,58 @@
   </div>
 
   <script>
-    // 상단 버전 표기는 이 파일의 최종 수정일(YYMMDD)을 그대로 보여준다.
-    // document.lastModified 는 파일 자체의 수정시각이라 배포본을 고칠 때마다 자동으로 갱신된다.
+    // ===== 버전 표기 =====
+    // 예전에는 document.lastModified(파일 수정시각)로 버전을 만들었는데, 배포본을 각자
+    // PC에 내려받아 쓰게 되면서 그 값이 '내려받은 시각'이 돼 버려 쓸 수 없다.
+    // 배포할 때마다 아래 APP_BUILD 를 올리고, 같은 값을 저장소 루트 version.json 에도 적는다.
+    const APP_BUILD = '261208';
+    // 최신버전 알림이 읽는 주소. 이 파일 하나만 GET 으로 읽고 어떤 정보도 보내지 않는다.
+    const UPDATE_FEED = 'https://hcna999.github.io/Web-Report/version.json';
     (function(){
-      try{
-        const d=new Date(document.lastModified);
-        if(isNaN(d)) return;
-        const p=n=>String(n).padStart(2,'0');
-        const v='ver.'+String(d.getFullYear()).slice(2)+p(d.getMonth()+1)+p(d.getDate());
-        const el=document.getElementById('appVer'); if(el) el.textContent=v;
-        document.title=document.title.replace(/ver\.\d{6}/, v);
-      }catch(e){}
+      const el=document.getElementById('appVer'); if(el) el.textContent='ver.'+APP_BUILD;
+      try{ document.title=document.title.replace(/ver\.\d{6}/, 'ver.'+APP_BUILD); }catch(e){}
+    })();
+
+    // ===== 최신버전 확인 =====
+    // 로컬 파일로 받아 쓰면 새 버전이 나와도 알 길이 없어서, 시작할 때 version.json 을
+    // 한 번만 읽어 비교한다. 실패하면(사내망 차단·오프라인·파일 없음) 조용히 넘어가고
+    // 프로그램 동작에는 전혀 영향을 주지 않는다. 한 번 닫은 버전은 다시 띄우지 않는다.
+    (function(){
+      const bar=document.getElementById('updBar');
+      const msg=document.getElementById('updMsg');
+      const link=document.getElementById('updLink');
+      const close=document.getElementById('updClose');
+      if(!bar||!msg||!link||!close) return;
+      const SKIP='wr_upd_skip';
+      const get=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+      const set=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+
+      // 확인이 끝났다는 표시 — 최신이면 버전 옆에 조용히 '· 최신'만 붙인다
+      function markLatest(){
+        const el=document.getElementById('appVer');
+        if(el && el.textContent.indexOf('최신')<0) el.textContent += ' · 최신';
+      }
+      function show(latest, info){
+        msg.textContent='새 버전이 있습니다 — ver.'+latest+' (현재 ver.'+APP_BUILD+')'
+          + (info && info.notes ? ' · '+String(info.notes).slice(0,120) : '');
+        if(info && typeof info.url==='string' && /^https:\/\//.test(info.url)) link.href=info.url;
+        close.onclick=()=>{ set(SKIP, latest); bar.hidden=true; };
+        bar.hidden=false;
+      }
+
+      let ctrl=null, timer=null;
+      try{ ctrl=new AbortController(); timer=setTimeout(()=>{ try{ctrl.abort();}catch(e){} }, 6000); }catch(e){}
+      fetch(UPDATE_FEED, { cache:'no-store', signal: ctrl?ctrl.signal:undefined })
+        .then(r=> r.ok ? r.json() : null)
+        .then(info=>{
+          if(timer) clearTimeout(timer);
+          const latest = info && info.version ? String(info.version).trim() : '';
+          if(!/^\d{6}$/.test(latest)) return;          // 형식이 이상하면 아무것도 안 한다
+          if(latest<=APP_BUILD){ markLatest(); return; }
+          if(get(SKIP)===latest) return;                // 사용자가 닫아 둔 버전
+          show(latest, info);
+        })
+        .catch(()=>{ if(timer) clearTimeout(timer); });  // 실패는 조용히 무시
     })();
 
     const MAKERS = [{"name":"(주)디투엔지니어링"},{"name":"(주)비츠로일렉트릭"},{"name":"(주)에스얜에스"},{"name":"(주)엘파워텍"},{"name":"(주)엠에스그리드"},{"name":"(주)이앤엠테크"},{"name":"(주)이엔에스일렉트릭"},{"name":"(주)이페스"},{"name":"(주)이플전기"},{"name":"(주)케이피 일렉트릭"},{"name":"(주)코브인터내셔날"},{"name":"(주)테크프로"},{"name":"경동중전기(주)"},{"name":"구주기술(주)"},{"name":"구주진광 주식회사"},{"name":"동방전기공업 주식회사"},{"name":"동우일렉트릭 주식회사"},{"name":"리파워솔루션(주)"},{"name":"보국전기공업(주)"},{"name":"보성파워텍(주)"},{"name":"부흥시스템 주식회사"},{"name":"샤든코리아 (주)"},{"name":"서창전기통신(주)"},{"name":"선도전기(주)"},{"name":"선일전기공업(주)"},{"name":"시앤파워텍"},{"name":"신성산전(주)"},{"name":"신우전기제조(주)"},{"name":"쌍용전기 주식회사"},{"name":"유호전기공업(주)"},{"name":"이엔테크 주식회사"},{"name":"이화산업전력(주)"},{"name":"인텍전기전자 주식회사"},{"name":"일진전기(주)"},{"name":"주식회사 광명전기"},{"name":"주식회사 델코코(Delcoco Co.Ltd)"},{"name":"주식회사 동양이이씨"},{"name":"주식회사 두레콤"},{"name":"주식회사 디티알"},{"name":"주식회사 삼성파워텍"},{"name":"주식회사 서전기전"},{"name":"주식회사 스위코진광"},{"name":"주식회사 알텍시스템"},{"name":"주식회사 에스지이엠"},{"name":"주식회사 이피이"},{"name":"주식회사 정인시스템"},{"name":"주식회사파워맥스"},{"name":"중앙산업(주)"},{"name":"중원 주식회사"},{"name":"피앤에이파워시스템 주식회사"},{"name":"피에스텍(주)"}];
