@@ -829,7 +829,7 @@
             { key:'imp_wv', name:'충격파 내전압시험', ref:'7.3.6.2', crit:'극간 165kV · 대지간 150kV · 상간 150kV(1.2×50㎲)', critSalt:'내염진해형 — 극간 165kV · 대지간 170kV · 상간 170kV(1.2×50㎲)', sampFn:S.note2_efi, exemptSA:true },
             { key:'pd', name:'부분방전시험', ref:'7.3.8', crit:'20pC 이하', unit:'pC', thr:{v:20,dir:'le'}, pdPhase:true, sampFn:S.per(20) },
             { key:'mr', name:'주회로 저항측정', ref:'7.3.10', crit:'상별 측정(µΩ)', resistance:'overhead', sampFn:S.note2_efi },
-            { key:'seal', name:'본체 밀봉시험', ref:'7.3.11', crit:'IP X8 1h 침수 후 건조내전압 — 극간 66kV · 대지간 60kV · 상간 60kV', sampFn:S.per(50) },
+            { key:'seal', name:'본체 밀봉시험', ref:'7.3.11', crit:'IP X8 1h 침수 후 건조내전압 — 극간 66kV · 대지간 60kV · 상간 60kV', sampFn:S.per(50), exemptSA:true },
             { key:'ir', name:'절연저항시험(제어회로)', ref:'7.3.17', crit:'ES-5925-0001', autoOnly:true, sampFn:S.per(50) },
           ]},
           { key:'func', title:'동작·기능시험', items:[
@@ -848,7 +848,7 @@
             { key:'plate', name:'취부금구 도금시험', ref:'7.3.28', crit:'취부금구 70㎛↑ · 볼트·너트 50㎛↑', plating:true, unit:'㎛', sampFn:S.per(50) },
           ]},
         ],
-        exemptKeys:['imp_wv','av','ai'],
+        exemptKeys:['imp_wv','av','ai','seal'],
       },
       {
         id:'AIRPAD', gsNo:'GS-5925-0158', name:'25.8kV 공기절연 지상개폐기',
