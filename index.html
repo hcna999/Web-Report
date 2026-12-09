@@ -4,68 +4,223 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>한국전력공사 전력기자재센터 | 개폐기류 성적서 작성 프로그램</title>
-  <meta name="description" content="KEPCO 개폐기류 납품시험검사 성적서 작성 프로그램">
+  <title>한국전력공사 전력기자재센터 | 개폐기류 성적서 작성 프로그램 — 로컬 파일 전환 안내</title>
+  <meta name="description" content="KEPCO 개폐기류 납품시험검사 성적서 작성 프로그램 — 보안상 이유로 로컬 파일 방식으로 전환되었습니다.">
   <link rel="icon" href="assets/kepco-logo.png">
 
+  <!-- 캐시가 남아 예전 화면이 계속 보이는 일을 막는다 -->
+  <meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="pragma" content="no-cache">
+  <meta http-equiv="expires" content="0">
+
   <!--
-    사이트 루트 접속 시 '성적서 작성 프로그램'으로 바로 이동시킨다.
+    ============================================================
+     웹 사용 중단 안내 페이지 (2026-12-10 전환)
+    ============================================================
+    보안상 이유로 프로그램을 각자 PC에 내려받아 쓰는 로컬 파일 방식으로 바꾸면서,
+    예전 웹 주소로 들어온 사람에게 안내를 띄우는 페이지다.
 
-    앱 본체를 루트로 복사하지 않고 리다이렉트를 쓰는 이유:
-    본체 파일은 `01_배포/` 안에만 두고(배포 zip도 그 폴더를 기준으로 압축) 원본을 1곳으로 유지하기 위함.
-    루트에 사본을 두면 수정할 때마다 01_배포/·zip·루트 3곳을 손으로 맞춰야 해서 누락 위험이 큼.
+    ───────────────── 되돌리는 방법 (복구) ─────────────────
+    ① 전체를 다시 웹으로 열 때
+       아래 OPEN_WEB 을 true 로 바꾼다. 그러면 예전처럼 프로그램으로 바로 넘어간다.
+       (01_배포/개폐기류 성적서 작성프로그램.html 안의 OPEN_WEB 도 같이 true 로 바꿀 것)
 
-    이동 대상 경로(디코딩): 01_배포/개폐기류 성적서 작성프로그램.html
-    ※ 앱 파일명이나 폴더명을 바꾸면 아래 3곳(meta refresh / script / 폴백 <a>)의 경로도 함께 고쳐야 함.
+    ② 특정 업체만 임시로 열어 줄 때  ← 이쪽이 더 안전하다
+       프로그램 주소 끝에 ?open=1 을 붙인 링크를 그 업체에만 보낸다.
+       https://hcna999.github.io/Web-Report/01_%EB%B0%B0%ED%8F%AC/%EA%B0%9C%ED%8F%90%EA%B8%B0%EB%A5%98%20%EC%84%B1%EC%A0%81%EC%84%9C%20%EC%9E%91%EC%84%B1%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8.html?open=1
+       이 링크는 안내를 건너뛰고 바로 프로그램이 열린다. 다른 사람에게는 영향이 없다.
+    ─────────────────────────────────────────────────────
+
+    ※ 프로그램 본체(01_배포/…html)는 그대로 두었다. 주소·파일명을 바꾸지 않았으므로
+      version.json 의 url, 배포 zip 만들기 스크립트, 인수인계 문서를 손댈 필요가 없다.
   -->
-  <meta http-equiv="refresh"
-    content="0; url=01_%EB%B0%B0%ED%8F%AC/%EA%B0%9C%ED%8F%90%EA%B8%B0%EB%A5%98%20%EC%84%B1%EC%A0%81%EC%84%9C%20%EC%9E%91%EC%84%B1%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8.html">
   <script>
-    // history를 남기지 않도록 replace 사용(뒤로가기 시 리다이렉트 루프 방지)
-    location.replace("01_%EB%B0%B0%ED%8F%AC/%EA%B0%9C%ED%8F%90%EA%B8%B0%EB%A5%98%20%EC%84%B1%EC%A0%81%EC%84%9C%20%EC%9E%91%EC%84%B1%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8.html");
+    // true 로 바꾸면 예전처럼 프로그램으로 바로 넘어간다(= 웹 사용 재개)
+    var OPEN_WEB = false;
+    var APP_URL = "01_%EB%B0%B0%ED%8F%AC/%EA%B0%9C%ED%8F%90%EA%B8%B0%EB%A5%98%20%EC%84%B1%EC%A0%81%EC%84%9C%20%EC%9E%91%EC%84%B1%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8.html";
+    if (OPEN_WEB) {
+      // history를 남기지 않도록 replace 사용(뒤로가기 시 리다이렉트 루프 방지)
+      location.replace(APP_URL + "?open=1");
+    }
   </script>
 
   <style>
-    :root { color-scheme: light dark; }
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --line: #dbe3ee;
+      --text: #0f172a;
+      --muted: #5b6b82;
+      --accent: #0d47a1;
+      --warn-bg: #fef3c7;
+      --warn-line: #fcd34d;
+      --warn-text: #78350f;
+      color-scheme: light dark;
+    }
 
-    html, body { margin: 0; padding: 0; height: 100%; }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220;
+        --card: #0f1a33;
+        --line: rgba(255, 255, 255, .12);
+        --text: rgba(255, 255, 255, .92);
+        --muted: rgba(255, 255, 255, .66);
+        --accent: #60a5fa;
+        --warn-bg: #3a2a08;
+        --warn-line: #78500f;
+        --warn-text: #fde68a;
+      }
+    }
+
+    html, body { margin: 0; padding: 0; }
 
     body {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #f4f7fb;
-      color: #0f172a;
+      background: var(--bg);
+      color: var(--text);
       font-family: "Malgun Gothic", "맑은 고딕", system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      padding: 28px 16px 60px;
+    }
+
+    .wrap { max-width: 720px; margin: 0 auto; }
+
+    header { text-align: center; margin-bottom: 26px; }
+    header img { width: 52px; height: auto; }
+    header .org { margin-top: 10px; font-size: 13px; color: var(--muted); letter-spacing: 1px; }
+    header h1 { margin: 6px 0 0; font-size: 20px; font-weight: 800; color: var(--accent); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 24px 26px;
+      margin-bottom: 16px;
+    }
+
+    .headline { font-size: 18px; font-weight: 800; margin: 0 0 10px; }
+    .headline + p { margin: 0; color: var(--muted); }
+
+    .notice {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-line);
+      color: var(--warn-text);
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin-bottom: 16px;
+    }
+    .notice b { display: block; margin-bottom: 6px; }
+
+    h2 {
+      font-size: 14px;
+      font-weight: 800;
+      margin: 0 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      color: var(--accent);
+    }
+
+    ol, ul { margin: 0; padding-left: 22px; }
+    li { margin-bottom: 7px; }
+    li:last-child { margin-bottom: 0; }
+
+    .cafe {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 11px 22px;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 8px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    @media (prefers-color-scheme: dark) {
+      .cafe { color: #0b1220; }
+    }
+
+    code {
+      background: rgba(13, 71, 161, .08);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: .93em;
+    }
+    @media (prefers-color-scheme: dark) {
+      code { background: rgba(255, 255, 255, .1); }
+    }
+
+    footer {
       text-align: center;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      body { background: #0b1220; color: #e8eef8; }
-    }
-
-    img { width: 56px; height: auto; margin-bottom: 18px; }
-
-    p { margin: 0 0 14px; font-size: 14px; }
-
-    a { color: #1d4ed8; font-weight: 700; }
-
-    @media (prefers-color-scheme: dark) {
-      a { color: #60a5fa; }
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 26px;
     }
   </style>
 </head>
 
 <body>
-  <!-- JS와 meta refresh가 모두 막힌 환경을 위한 폴백 -->
-  <div>
-    <img src="assets/kepco-logo.png" alt="한국전력공사 심볼마크">
-    <p>성적서 작성 프로그램으로 이동 중입니다…</p>
-    <p>
-      <a
-        href="01_%EB%B0%B0%ED%8F%AC/%EA%B0%9C%ED%8F%90%EA%B8%B0%EB%A5%98%20%EC%84%B1%EC%A0%81%EC%84%9C%20%EC%9E%91%EC%84%B1%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8.html">자동으로
-        넘어가지 않으면 여기를 클릭하세요</a>
-    </p>
+  <div class="wrap">
+    <header>
+      <img src="assets/kepco-logo.png" alt="한국전력공사 심볼마크">
+      <div class="org">한국전력공사 전력기자재센터</div>
+      <h1>개폐기류 납품시험검사 성적서 작성 프로그램</h1>
+    </header>
+
+    <div class="card">
+      <p class="headline">보안상 이유로 로컬 파일 방식으로 전환되었습니다.</p>
+      <p>다음카페에서 프로그램 파일을 내려받아 사용해 주시기 바랍니다.</p>
+    </div>
+
+    <div class="notice">
+      <b>⚠️ 작성 중이던 임시본이 있으신 경우</b>
+      이 웹 주소에 자동저장돼 있던 임시본은 내려받은 프로그램에서는 보이지 않습니다.
+      브라우저가 주소별로 따로 보관하기 때문입니다.
+      마무리하지 못한 성적서가 있으시면 전력기자재센터 담당자에게 알려 주십시오.
+      웹 화면을 일시적으로 열어 드려, <code>중간저장(XML)</code> 으로 내려받으신 뒤
+      새 프로그램에서 <code>저장파일(XML) 불러오기</code> 로 이어서 작성하실 수 있습니다.
+    </div>
+
+    <div class="card">
+      <h2>프로그램 받기</h2>
+      <!-- TODO: 다음카페 게시글 주소로 교체 -->
+      <a class="cafe" href="#" id="cafeLink">다음카페에서 내려받기</a>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:13.5px">
+        게시글 주소가 아직 연결되지 않았습니다. 카페 공지사항을 확인해 주세요.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>사용 방법</h2>
+      <ol>
+        <li>카페에서 <code>개폐기류 성적서 작성프로그램.html</code> 파일을 내려받습니다.</li>
+        <li><b>바탕화면 등 찾기 쉬운 곳에 저장</b>합니다. (받은 폴더에 그대로 두면 다음에 찾기 어렵습니다)</li>
+        <li>파일을 <b>더블클릭</b>하면 브라우저에서 바로 열립니다. 설치 과정은 없습니다.</li>
+        <li>예전 웹 주소로 등록해 둔 <b>즐겨찾기는 삭제</b>하고, 내려받은 파일을 쓰십시오.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>알아두실 점</h2>
+      <ul>
+        <li><b>인터넷 없이 전체 기능이 됩니다.</b> 성적서 작성, 엑셀 내보내기, PDF 저장, 첨부파일 처리까지 모두 됩니다.</li>
+        <li><b>Chrome 또는 Edge</b> 사용을 권장합니다.</li>
+        <li>새 버전이 나오면 프로그램을 열었을 때 화면 위쪽에 알림이 뜹니다. 그때 카페에서 새로 받아 주십시오.</li>
+        <li>작성 중인 내용은 브라우저에 자동저장되지만, <b>PC를 바꾸거나 저장공간을 비우면 사라집니다.</b>
+            중요한 작업은 <code>중간저장(XML)</code> 으로 파일에 남겨 두십시오.</li>
+        <li>파일을 여러 사람이 각자 받아 써도 무방합니다. 서로 영향을 주지 않습니다.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>문의</h2>
+      <p style="margin:0;color:var(--muted)">
+        프로그램을 내려받거나 실행할 수 없는 경우, 또는 사내 보안정책으로 html 파일을 받을 수 없는 경우에는
+        전력기자재센터 담당자에게 알려 주시기 바랍니다. 개별 조치해 드립니다.
+      </p>
+    </div>
+
+    <footer>
+      전환일 2026-12-10 · 한국전력공사 전력기자재센터
+    </footer>
   </div>
 </body>
 
