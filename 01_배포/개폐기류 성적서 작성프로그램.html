@@ -1823,11 +1823,28 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       return Math.round(h/24)+'일 전';
     }
 
+    // ===== 브라우저 저장소 안전 접근 =====
+    // 사내 보안정책이나 브라우저 설정으로 localStorage 가 아예 막힌 PC가 있다.
+    // 그런 PC에서 localStorage 를 그냥 부르면 예외가 터져 버튼이 아무 반응 없이 죽는다.
+    // 로컬 파일로 배포하면서 이런 환경을 만날 일이 늘어나 전부 이 함수를 거치게 했다.
+    // 저장이 안 될 뿐 성적서 작성·출력에는 지장이 없으므로, 실패하면 한 번만 알려 준다.
+    const LS = {
+      get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+      set(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ return false; } },
+      del(k){ try{ localStorage.removeItem(k); return true; }catch(e){ return false; } }
+    };
+    function lsBlockedMsg(){
+      return '이 PC의 브라우저 설정 때문에 저장 기능을 쓸 수 없습니다.\n'
+           + '(사내 보안정책으로 브라우저 저장소가 차단된 경우입니다)\n\n'
+           + '성적서 작성과 엑셀·PDF 출력은 그대로 됩니다. 작성 중인 내용은 '
+           + '화면 아래 \'중간저장(XML)\'으로 파일에 남겨 두세요.';
+    }
+
     // ===== 프리셋 (자주 쓰는 기본정보 저장/불러오기) =====
     const PRESET_KEY = "kepco_basic_preset_v1";
     function getPreset() {
       try {
-        const raw = localStorage.getItem(PRESET_KEY);
+        const raw = LS.get(PRESET_KEY);
         return raw ? JSON.parse(raw) : null;
       } catch(e) { return null; }
     }
@@ -1836,12 +1853,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const t = $('presetTester')?.value.trim() || '';
       const i = $('presetInspector')?.value.trim() || '';
       const obj = { maker: m, test: t, insp: i };
-      localStorage.setItem(PRESET_KEY, JSON.stringify(obj));
+      if (!LS.set(PRESET_KEY, JSON.stringify(obj))) { alert(lsBlockedMsg()); return; }
       updatePresetUI();
       alert('💾 자주 쓰는 기본정보가 성공적으로 저장되었습니다!');
     }
     function clearPreset() {
-      localStorage.removeItem(PRESET_KEY);
+      LS.del(PRESET_KEY);
       if ($('presetMaker')) $('presetMaker').value = '';
       if ($('presetTester')) $('presetTester').value = '';
       if ($('presetInspector')) $('presetInspector').value = '';
@@ -1999,7 +2016,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const FEEDBACK_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbz2Qu-nl5TZFvOQdsQcTv-JYvhvAn1q3xdFHS13quJo1QhicyJq5YwG22-CLWQoxj4F/exec';
 
     function openFeedbackModal(){
-      $('fbAuthor').value = localStorage.getItem('fbAuthorName') || '';
+      $('fbAuthor').value = LS.get('fbAuthorName') || '';
       $('fbOpinion').value = '';
       $('feedbackModalOverlay').style.display = 'flex';
     }
@@ -2025,7 +2042,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       });
       fetch(FEEDBACK_WEBAPP_URL, { method:'POST', mode:'no-cors', body })
         .then(()=>{
-          localStorage.setItem('fbAuthorName', author);
+          LS.set('fbAuthorName', author);
           closeFeedbackModal();
           alert('개선의견이 접수되었습니다. 감사합니다!');
         })
