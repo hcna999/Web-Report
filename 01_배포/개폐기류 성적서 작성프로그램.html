@@ -159,7 +159,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>한국전력공사 전력기자재센터 | 개폐기류 성적서 작성 프로그램 ver.261210</title>
+  <title>한국전력공사 전력기자재센터 | 개폐기류 성적서 작성 프로그램 ver.261214</title>
   <script>
     (() => {
       try {
@@ -698,7 +698,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // 예전에는 document.lastModified(파일 수정시각)로 버전을 만들었는데, 배포본을 각자
     // PC에 내려받아 쓰게 되면서 그 값이 '내려받은 시각'이 돼 버려 쓸 수 없다.
     // 배포할 때마다 아래 APP_BUILD 를 올리고, 같은 값을 저장소 루트 version.json 에도 적는다.
-    const APP_BUILD = '261210';
+    const APP_BUILD = '261214';
     // 최신버전 알림이 읽는 주소. 이 파일 하나만 GET 으로 읽고 어떤 정보도 보내지 않는다.
     const UPDATE_FEED = 'https://hcna999.github.io/Web-Report/version.json';
     (function(){
@@ -1987,6 +1987,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             selectedSpec=CUR.spec.id;
             $('screenMain').style.display='none'; $('screenDetail').style.display='';
             buildStepper(); renderStep(); updateSummary();
+            tidyAttachmentsAfterLoad();        // 화면을 먼저 띄우고 과대 첨부를 정리한다
           }catch(err){ console.warn(err); alert('XML을 읽지 못했습니다. 이 프로그램에서 저장한 파일인지 확인하세요.'); }
           e.target.value='';
         };
@@ -3808,6 +3809,27 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         String.fromCharCode(10)+
         '큰 PDF 첨부를 줄이거나 나눠서 저장하는 것을 권합니다.'+String.fromCharCode(10)+
         '그래도 이대로 저장할까요?');
+    }
+    // ===== 불러온 성적서의 과대 첨부 정리 =====
+    // 예전 버전으로 저장했거나 축소에 실패한 성적서에는 수천만 화소 스캔본이 그대로
+    // 들어 있다(실제로 4928x6960 스캔 6장 때문에 XML이 103MB가 된 성적서가 있었다).
+    // 저장할 때만 막으면 100MB를 넘기 전까지는 그대로 통과해, 92MB짜리가 아무 경고
+    // 없이 저장되기도 한다. 그래서 불러온 직후에 한 번 정리한다.
+    // 1800px 이하 이미지와 PDF는 건드리지 않으므로 정상 성적서는 아무 일도 일어나지 않는다.
+    const TIDY_ON_LOAD_MB = 15;
+    async function tidyAttachmentsAfterLoad(){
+      let before=0;
+      try{ before=payloadTotal(); }catch(e){ return 0; }
+      if(before <= TIDY_ON_LOAD_MB*1048576) return 0;
+      let n=0;
+      try{ n=await shrinkImagesInState(1800, 0.82); }catch(e){ console.warn('불러온 첨부 정리 실패:', e); return 0; }
+      if(!n) return 0;                                  // 줄일 게 없으면 조용히 넘어간다
+      const after=payloadTotal();
+      try{ renderStep(); updateSummary(); }catch(e){}
+      alert('불러온 성적서에 큰 이미지 '+n+'건이 있어 자동으로 줄였습니다.'+String.fromCharCode(10)+''
+          + '첨부 합계 '+fmtSize(before)+' \u2192 '+fmtSize(after)+''+String.fromCharCode(10)+''+String.fromCharCode(10)+''
+          + '시험 내용은 그대로이고 저장 파일 용량만 줄어듭니다.');
+      return n;
     }
     async function saveQIR(){
       let file=buildQIRFile(buildQIR());
