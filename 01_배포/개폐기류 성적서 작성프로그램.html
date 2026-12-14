@@ -159,7 +159,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>한국전력공사 전력기자재센터 | 개폐기류 성적서 작성 프로그램 ver.261214</title>
+  <title>한국전력공사 전력기자재센터 | 개폐기류 성적서 작성 프로그램 ver.261215</title>
   <script>
     (() => {
       try {
@@ -698,7 +698,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // 예전에는 document.lastModified(파일 수정시각)로 버전을 만들었는데, 배포본을 각자
     // PC에 내려받아 쓰게 되면서 그 값이 '내려받은 시각'이 돼 버려 쓸 수 없다.
     // 배포할 때마다 아래 APP_BUILD 를 올리고, 같은 값을 저장소 루트 version.json 에도 적는다.
-    const APP_BUILD = '261214';
+    const APP_BUILD = '261215';
     // 최신버전 알림이 읽는 주소. 이 파일 하나만 GET 으로 읽고 어떤 정보도 보내지 않는다.
     const UPDATE_FEED = 'https://hcna999.github.io/Web-Report/version.json';
     (function(){
@@ -1075,7 +1075,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             { key:'imp_wv', name:'충격파 내전압시험', ref:'7.2.2.2', crit:'주회로 125·단로기극간 138kV(1.2×50㎲)', sampFn:S.note1_dry, exemptSA:true },
             { key:'pd', name:'부분방전시험', ref:'7.2.2.3', crit:'20pC 이하(상간28.4/대지16.4kV)', unit:'pC', thr:{v:20,dir:'le'}, pdPhase:true, sampFn:S.per(10) },
             { key:'mr', name:'주회로 저항측정', ref:'7.2.3', crit:'단자쌍별 측정(µΩ, 무전압개폐 후 1.2배 이하)', resistance:'underground', sampFn:S.note1_dry },
-            { key:'tight', name:'기밀시험', ref:'7.2.7', crit:'연누기율 0.5% 이하(72h)', unit:'%/년', thr:{v:0.5,dir:'le'}, sampFn:S.note4_dry },
+            { key:'tight', name:'기밀시험', ref:'7.2.7', crit:'연누기율 0.5% 이하(72h)', unit:'%/년', thr:{v:0.5,dir:'le'}, gasLeak:true, sampFn:S.note4_dry },
             { key:'ir', name:'절연저항 측정(제어회로)', ref:'7.2.15', crit:'ES-5925-0001 5.6항', sampFn:S.note1_dry },
             { key:'press', name:'압력시험', ref:'7.2.17', crit:'정격압력 1.3배(IEC 62271-200 8.103)', sampFn:S.note7_dry },
             { key:'gaspurity', name:'가스순도시험', ref:'7.2.32', crit:'5.8.2 불순물 기준(CO/CO2/THC<1ppm)', cert:true, cycle:'성적서 대체' },
@@ -1397,11 +1397,46 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     // ===== 가스누설(기밀) 계산 — 기본값(설비 상수) + 입력값(제조번호별 측정) =====
     const GAS_DEFAULTS={Patm:101325, Vvinyl:0.216, Vgas:0.485, Pinner:162120, pct:0.0001};
+    // 비닐내부체적은 품목·회로수마다 다르다(시험할 때 씌우는 비닐 주머니의 크기).
+    // 아래는 기본값일 뿐이고 화면에서 고쳐 쓸 수 있으며, 고친 값은 성적서에 함께 저장된다.
+    const GAS_VINYL={ DRYAIR:{3:0.160, 4:0.216}, AIRPAD:{3:0.160, 4:0.216}, HSSB:{'*':0.283} };
+    function gasVinylDefault(specId, n){
+      const t=GAS_VINYL[specId]; if(!t) return GAS_DEFAULTS.Vvinyl;
+      const v=(t[n]!==undefined)?t[n]:t['*'];
+      return (v!==undefined)?v:GAS_DEFAULTS.Vvinyl;
+    }
+    // 이 항목에 적용할 기본값 — 품목·회로수별 비닐체적을 깔고, 사용자가 고친 값을 덮어쓴다
+    function gasDefOf(st){
+      let sid='', n=0;
+      try{ sid=(CUR&&CUR.spec)?CUR.spec.id:''; n=circuits(); }catch(e){}
+      return Object.assign({}, GAS_DEFAULTS, { Vvinyl: gasVinylDefault(sid, n) }, (st&&st.gasDef)||{});
+    }
+    // 기본값 항목의 표시 이름 — 화면·엑셀·출력물이 같은 말을 쓰도록 한곳에 둔다
+    const GAS_DEF_LABELS=[['Patm','대기압력평균(Pa)'],['Vvinyl','비닐내부체적(㎥)'],['Vgas','내부가스체적(㎥)'],['Pinner','내부가스압력(Pa)'],['pct','백분율']];
+    const GAS_FORMULA='연간누설량(%/년) = 대기압력 × 31,536,000 × (측정치 − 대기치) × 비닐내부체적 × 백분율 ÷ (내부가스체적 × (내부가스압력 − 대기압력) × 시험시간 × 3600) × 100';
+    // 저장된 기본값·측정값으로 산출과정을 되짚는다(성적서 출력에서 쓴다).
+    // 화면 계산(gasLeakVal)과 같은 식이어야 하므로 분자·분모를 같은 순서로 만든다.
+    function gasSteps(def, f){
+      const d=Object.assign({}, GAS_DEFAULTS, def||{});
+      const P=parseFloat(d.Patm), Vv=parseFloat(d.Vvinyl), Vg=parseFloat(d.Vgas), Pin=parseFloat(d.Pinner), pct=parseFloat(d.pct);
+      const atm=parseFloat((f||{}).gas_atm), meas=parseFloat((f||{}).gas_meas), time=parseFloat((f||{}).gas_time);
+      if([atm,meas,time].some(x=>isNaN(x))||time<=0) return null;
+      const diff=meas-atm;
+      const num=P*31536000*diff*Vv*pct;
+      const den=Vg*(Pin-P)*time*3600;
+      if(!den||!isFinite(den)) return null;
+      // 0.6 이 0.6000000000000001 로 찍히는 2진 소수 오차만 털어낸다(값은 그대로).
+      // 판정에 쓰는 val 은 화면 계산(gasLeakVal)과 똑같아야 하므로 손대지 않는다.
+      const gr=x=>Number(Number(x).toPrecision(12));
+      return { atm, meas, time, diff:gr(diff), num:gr(num), den:gr(den), val:num/den*100,
+               P, Vv, Vg, Pin, pct, dP:gr(Pin-P),
+               expr:`${P} × 31,536,000 × (${meas} − ${atm}) × ${Vv} × ${pct} ÷ (${Vg} × (${Pin} − ${P}) × ${time} × 3600) × 100` };
+    }
     function gasLeakVal(st,sn){ // 연간누설량(%/년) 반환, 입력 미완 시 null
       const f=(((st.res||{})[sn])||{}).fields||{};
       const atm=parseFloat(f.gas_atm), meas=parseFloat(f.gas_meas), time=parseFloat(f.gas_time);
       if([atm,meas,time].some(x=>isNaN(x))||time<=0) return null;
-      const d=Object.assign({},GAS_DEFAULTS,st.gasDef||{});
+      const d=gasDefOf(st);
       const P=parseFloat(d.Patm),Vv=parseFloat(d.Vvinyl),Vg=parseFloat(d.Vgas),Pin=parseFloat(d.Pinner),pct=parseFloat(d.pct);
       const den=Vg*(Pin-P)*time*3600;
       if(!den||!isFinite(den)) return null;
@@ -2588,11 +2623,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
       // 기밀시험(가스누설) — 기본값(클릭 수정) + 제조번호별 입력값 → 연간누설량 자동계산
       if(it.gasLeak){
-        const d=Object.assign({},GAS_DEFAULTS,st.gasDef||{});
-        const defs=[['Patm','대기압력평균(Pa)'],['Vvinyl','비닐내부체적(㎥)'],['Vgas','내부가스체적(㎥)'],['Pinner','내부가스압력(Pa)'],['pct','백분율']];
+        const d=gasDefOf(st);
+        const defs=GAS_DEF_LABELS;
+        // 비닐체적은 품목·회로수마다 달라서 기본값의 출처를 같이 보여준다.
+        // 고친 값은 성적서(XML)에 저장되고 엑셀 '기밀시험 산출근거' 시트에도 그대로 찍힌다.
+        const vDef=gasVinylDefault((CUR&&CUR.spec)?CUR.spec.id:'', circuits());
+        const edited=Object.keys(st.gasDef||{}).filter(k=>String((st.gasDef||{})[k])!==String(Object.assign({},GAS_DEFAULTS,{Vvinyl:vDef})[k]));
         const defBox=`<div style="margin-bottom:6px;font-size:11px;background:#f5f8ff;border:1px solid #cbd6ef;border-radius:6px;padding:6px 8px">
           <b>기본값</b> (클릭하여 수정) — ${defs.map(([k,lab])=>`${lab} <input data-k="${it.key}" data-f="gasdef" data-gk="${k}" value="${d[k]}" style="width:78px">`).join(' · ')}
-          <div class="muted" style="margin-top:3px">연간누설량 = 대기압력×31,536,000×(측정치−대기치)×비닐체적×백분율 ÷ (가스체적×(내부압력−대기압력)×시험시간×3600) ×100</div></div>`;
+          ${edited.length?`<button class="btn" data-gasreset="${it.key}" style="margin-left:6px;padding:1px 6px;font-size:11px">기본값 되돌리기</button>`:''}
+          <div class="muted" style="margin-top:3px">${GAS_FORMULA}</div>
+          <div class="muted" style="margin-top:2px">비닐내부체적 기본값 ${vDef}㎥ — ${CUR.spec.name}${circuits()?' '+circuits()+'회로':''}${edited.length?' · <b style="color:#b45309">수정됨 '+edited.map(k=>(defs.find(x=>x[0]===k)||[,k])[1]).join(', ')+'</b>':''}</div></div>`;
         const table=`<table class="rgrid tbl"><tr><th>제조번호</th><th>대기치(ppm)</th><th>측정치(ppm)</th><th>시험시간(h)</th><th>연간누설량(%/년)</th><th>판정</th></tr>
           ${serials.map(sn=>{ const f=(((st.res||{})[sn])||{}).fields||{}; const v=gasLeakVal(st,sn); const aj=v!==null?autoVal(it,v):'';
             return `<tr><td>${sn}</td>
@@ -3086,6 +3127,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
       });
       // 제조번호별 결과 (data-sn + data-fld)
+      // 기밀시험 기본값을 품목·회로수 기본값으로 되돌린다(측정값은 건드리지 않는다)
+      host.querySelectorAll('[data-gasreset]').forEach(b=>b.onclick=()=>{
+        const k=b.dataset.gasreset;
+        if(STATE[k]) delete STATE[k].gasDef;
+        saveDraftSoon(); renderStep();
+      });
       host.querySelectorAll('[data-sn][data-fld]').forEach(el=>{
         const k=el.dataset.k, sn=el.dataset.sn, fld=el.dataset.fld;
         const store=()=>{ const s=ensureRes(k); s.res[sn]=s.res[sn]||{fields:{}};
@@ -3539,6 +3586,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             doneChk: st.doneChk?true:undefined,     // 시행 체크(메모용) — 판정과 무관
             kind: it.full?'full':it.cert?'cert':it.phaseConn?'phaseConn':it.pdPhase?'pdPhase':it.plating?'plating':it.paintTest?'paintTest':it.minTrip?'minTrip':it.tcTest?'tcTest':it.seqTest?'seqTest':it.resistance?'resistance':(it.thr||it.range)?'measureAuto':it.measureManual?'measureManual':'jdg', certFiles: st.certFiles||[],
             thrV: it.paintTest?pnThrV(it):undefined,
+            // 기밀시험은 적용한 기본값(비닐체적 등)을 함께 남겨야 성적서에서 산출과정을 되짚을 수 있다
+            gasLeak: it.gasLeak?true:undefined,
+            gasDef: it.gasLeak?gasDefOf(st):undefined,
             noOp: it.minTrip?!!it.noOp:undefined,
             tcTol: (it.tcTest||it.seqTest)?(it.tcTol||'rc'):undefined, tcPcts: it.tcTest?tcPcts(it):undefined,
             cbs: (it.minTrip||it.tcTest)?cbsOf(it):undefined,   // 측정치를 나눠 적는 차단기(CB) 번호
@@ -3612,6 +3662,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           if(it.periodic){ const pr=it.periodic;
             xml+=`        <Periodic cycle="${escXml(pr.cycle)}" done="${escXml(pr.done)}" due="${escXml(pr.due)}" prevLot="${escXml(pr.prevLot)}" prevDate="${escXml(pr.prevDate)}">${escXml(pr.note)}</Periodic>\n`; }
           if(it.mcr){ xml+=`        <McrLimits label="${escXml(it.mcr.label)}">${escXml(JSON.stringify(it.mcr.vals))}</McrLimits>\n`; }
+          if(it.gasLeak){ xml+=`        <GasLeak>true</GasLeak>\n        <GasDef>${escXml(JSON.stringify(it.gasDef||{}))}</GasDef>\n`; }
           if(it.serials&&it.serials.length){ xml+=`        <Serials>${it.serials.map(s=>`<SN>${escXml(s)}</SN>`).join('')}</Serials>\n`; }
           if(it.res){ xml+=`        <Res>\n`; Object.entries(it.res).forEach(([sn,r])=>{
             xml+=`          <SNRes sn="${escXml(sn)}" val="${escXml(r.val)}" jdg="${escXml(r.jdg)}">\n`;
@@ -3661,6 +3712,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             prevLot:prEl.getAttribute('prevLot')||'', prevDate:prEl.getAttribute('prevDate')||'' } : undefined;
           const mcEl=iEl.querySelector('McrLimits');
           let mcr; if(mcEl){ try{ mcr={ label:mcEl.getAttribute('label')||'', vals:JSON.parse(mcEl.textContent||'{}') }; }catch(e){ mcr=undefined; } }
+          const glEl=iEl.querySelector('GasLeak'), gdEl=iEl.querySelector('GasDef');
+          const gasLeak = glEl ? (glEl.textContent.trim()==='true') : undefined;
+          let gasDef; if(gdEl){ try{ gasDef=JSON.parse(gdEl.textContent||'{}'); }catch(e){ gasDef=undefined; } }
           const serials=Array.from(iEl.querySelectorAll('Serials SN')).map(sn=>sn.textContent.trim());
           const res={};
           iEl.querySelectorAll('Res SNRes').forEach(snEl=>{
@@ -3668,7 +3722,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             snEl.querySelectorAll('Fields Field').forEach(fEl=>{ fields[fEl.getAttribute('name')]=fEl.textContent.trim(); });
             res[sn]={ val: (val!=='' && !isNaN(val)) ? Number(val) : val, jdg:rJdg, fields };
           });
-          items.push({ key, name, ref, crit, kind, samp, exempt, na, naText, doneChk, full, cert, certFiles, unit, shield, openAdd, naOpt, simpleJdg, periodic, mcr, noGapji, docOnly, serials, res, jdg });
+          items.push({ key, name, ref, crit, kind, samp, exempt, na, naText, doneChk, full, cert, certFiles, unit, shield, openAdd, naOpt, simpleJdg, periodic, mcr, gasLeak, gasDef, noGapji, docOnly, serials, res, jdg });
         });
         results[sKey]={ title:sTitle, overall:getTxt(sEl,'Overall'), remark:getTxt(sEl,'Remark'), items };
       });
@@ -3877,6 +3931,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       Object.values(q.results||{}).forEach(g=>{ g.items.forEach(it=>{ STATE[it.key]={ serials:it.serials||[], res:it.res||{}, full:it.full||undefined, cert:it.cert||undefined,
         certFiles:it.certFiles||undefined, shield:(it.shield!==undefined?it.shield:undefined),
         openAdd:(it.openAdd!==undefined?it.openAdd:undefined), mcr:it.mcr||undefined,
+        gasDef:(it.gasDef && Object.keys(it.gasDef).length)?it.gasDef:undefined,
         naOpt:(it.naOpt!==undefined?it.naOpt:undefined), doneChk:it.doneChk||undefined,
         periodic:it.periodic||undefined }; }); });
       // 주회로 저항 '기준치 세트'를 저장 당시 고른 것으로 되돌린다.
@@ -4405,6 +4460,63 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       return finalName;
     }
 
+    // ===== 기밀시험(가스누설) 산출근거 =====
+    // 연간누설량은 계산으로 나오는 값이라 결과만 봐서는 맞는지 확인할 수 없다.
+    // 그래서 적용한 기본값·측정값·분자/분모까지 한 장에 펼쳐 성적서에 함께 낸다.
+    function gasLeakItemsList(q) {
+      const out = [];
+      Object.values(q.results || {}).forEach(grp => {
+        (grp.items || []).forEach(it => { if (it.gasLeak && !it.na) out.push(it); });
+      });
+      return out;
+    }
+    // 숫자를 자릿수 구분 쉼표로 (지수 표기가 나오지 않게 한다)
+    function gasNum(v, dp) {
+      if (v === undefined || v === null || !isFinite(Number(v))) return '-';
+      const n = Number(v);
+      const s = (dp === undefined) ? String(n) : n.toFixed(dp);
+      const [i, f] = s.split('.');
+      return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
+    }
+    function gasLeakHTML(it, q) {
+      const pool = q.pool_list || [];
+      const serials = pool.filter(sn => it.res && it.res[sn]);
+      if (!serials.length) return '';
+      const def = Object.assign({}, GAS_DEFAULTS, it.gasDef || {});
+      const defRow = GAS_DEF_LABELS.map(([k, lab]) =>
+        `<tr><td class="item">${lab}</td><td><b>${gasNum(def[k])}</b></td></tr>`).join('');
+      const rows = serials.map(sn => {
+        const f = ((it.res[sn] || {}).fields) || {};
+        const s = gasSteps(def, f);
+        const jdg = (it.res[sn] || {}).jdg || '-';
+        if (!s) return `<tr><td>${sn}</td><td colspan="6" style="color:#888">측정값 미입력</td><td>${jbP(jdg)}</td></tr>`;
+        return `<tr><td>${sn}</td>
+          <td>${gasNum(s.atm)}</td><td>${gasNum(s.meas)}</td><td>${gasNum(s.diff)}</td><td>${gasNum(s.time)}</td>
+          <td style="font-size:9px">${gasNum(s.num)}</td><td style="font-size:9px">${gasNum(s.den)}</td>
+          <td><b>${s.val.toFixed(4)}</b></td><td>${jbP(jdg)}</td></tr>`;
+      }).join('');
+      const steps = serials.map(sn => {
+        const s = gasSteps(def, ((it.res[sn] || {}).fields) || {});
+        if (!s) return '';
+        return `<div style="margin:3px 0;font-size:9.5px"><b>${sn}</b> &nbsp; = ${s.expr}
+          &nbsp;=&nbsp; ${gasNum(s.num)} ÷ ${gasNum(s.den)} × 100 &nbsp;=&nbsp; <b>${s.val.toFixed(4)} %/년</b></div>`;
+      }).filter(Boolean).join('');
+      return `<div class="pgbreak"></div>
+        <div class="gapji-page" style="padding:10mm;background:#fff">
+          <h1>${it.name} 산출근거</h1>
+          <div style="font-size:10.5px;color:#555;margin-bottom:8px;text-align:center">${it.crit ? ('판정기준 : ' + it.crit) : ''}</div>
+          <div style="font-size:10px;border:1px solid #cbd6ef;background:#f5f8ff;border-radius:5px;padding:6px 8px;margin-bottom:8px">
+            <b>계산식</b><div style="margin-top:3px">${GAS_FORMULA}</div></div>
+          <table class="mx" style="width:48%;margin-bottom:8px"><thead>
+            <tr><th style="width:60%">적용 기본값</th><th>값</th></tr></thead><tbody>${defRow}</tbody></table>
+          <table class="mx"><thead><tr>
+            <th>제조번호</th><th>대기치<br>(ppm)</th><th>측정치<br>(ppm)</th><th>차이<br>(ppm)</th><th>시험시간<br>(h)</th>
+            <th>분자</th><th>분모</th><th>연간누설량<br>(%/년)</th><th>판정</th></tr></thead>
+            <tbody>${rows}</tbody></table>
+          ${steps ? `<div style="margin-top:8px;font-size:10px"><b>산출과정</b>${steps}</div>` : ''}
+        </div>`;
+    }
+
     function resistanceHTML(it, q) {
       const pool = q.pool_list || [];
       const serials = pool.filter(sn => it.res && it.res[sn]);
@@ -4437,6 +4549,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
       // 1-2) 부분방전 인가부분별 실측값 시트
       pdPhaseItemsList(q).forEach(it => { out += pdPhaseHTML(it, q); });
+
+      // 1-2-0) 기밀시험 산출근거 (계산식·적용 기본값·산출과정)
+      gasLeakItemsList(q).forEach(it => { out += gasLeakHTML(it, q); });
 
       // 1-2-1) 취부금구 도금두께 실측값 시트
       platingItemsList(q).forEach(it => { out += platingHTML(it, q); });
@@ -5071,6 +5186,99 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           xlsStyle(resRow.getCell(i + c0), Object.assign({ bold: true, bg: XLS_COLOR.resultBg }, xlsJudgeStyle(v)));
           resRow.getCell(i + c0).value = v;
         });
+      });
+
+      // ====== 3-1. 기밀시험 산출근거 Sheet ======
+      // 연간누설량은 계산값이라 결과만으로는 검증이 안 된다. 적용한 기본값(비닐체적 등),
+      // 제조번호별 측정값, 분자·분모, 대입식을 한 시트에 모아 산출과정을 그대로 남긴다.
+      gasLeakItemsList(q).forEach(it => {
+        const serials = pool.filter(sn => it.res && it.res[sn]);
+        if (!serials.length) return;
+        const def = Object.assign({}, GAS_DEFAULTS, it.gasDef || {});
+        const ws = wb.addWorksheet(safeSheetName(it.name + ' 산출근거', usedSheetNames), {
+          pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: printMargins }
+        });
+        const COLS = [['제조번호', xlsSerialColWidth(serials, 13)], ['대기치\n(ppm)', 10], ['측정치\n(ppm)', 10],
+                      ['차이\n(ppm)', 10], ['시험시간\n(h)', 10], ['분자', 20], ['분모', 20],
+                      ['연간누설량\n(%/년)', 13], ['판정', 9]];
+        COLS.forEach((c, i) => { ws.getColumn(i + 1).width = c[1]; });
+        const LAST = COLS.length;
+        let r = 1;
+        // 제목
+        ws.mergeCells(r, 1, r, LAST);
+        xlsStyle(ws.getCell(r, 1), { bold: true, size: 13, color: XLS_COLOR.title, border: false });
+        ws.getCell(r, 1).value = it.name + ' 산출근거' + (it.crit ? '  [' + it.crit + ']' : '');
+        r++;
+        // 계산식
+        ws.mergeCells(r, 1, r, LAST);
+        xlsStyle(ws.getCell(r, 1), { size: 9.5, align: 'left', bg: XLS_COLOR.labelBg });
+        ws.getCell(r, 1).value = '계산식 : ' + GAS_FORMULA;
+        xlsAutoHeight(ws.getRow(r), [{ text: '계산식 : ' + GAS_FORMULA, width: COLS.reduce((a, c) => a + c[1], 0) }], { size: 9.5 });
+        r += 2;
+        // 적용 기본값 — 이름 줄 / 값 줄
+        const dh = ws.getRow(r);
+        xlsStyle(dh.getCell(1), { bold: true, bg: XLS_COLOR.headerBg }); dh.getCell(1).value = '적용 기본값';
+        GAS_DEF_LABELS.forEach(([, lab], i) => {
+          xlsStyle(dh.getCell(i + 2), { bold: true, bg: XLS_COLOR.headerBg, size: 9.5 }); dh.getCell(i + 2).value = lab;
+        });
+        xlsAutoHeight(dh, GAS_DEF_LABELS.map(([, lab], i) => ({ text: lab, width: COLS[i + 1][1] })), { size: 9.5 });
+        r++;
+        const dv = ws.getRow(r);
+        xlsStyle(dv.getCell(1), { bg: XLS_COLOR.labelBg, size: 9.5 }); dv.getCell(1).value = '값';
+        GAS_DEF_LABELS.forEach(([k], i) => {
+          xlsStyle(dv.getCell(i + 2), { bold: true, size: 9.5 });
+          dv.getCell(i + 2).value = isFinite(Number(def[k])) ? Number(def[k]) : (def[k] === undefined ? '-' : def[k]);
+        });
+        r += 2;
+        // 제조번호별 산출 표
+        const hr = ws.getRow(r);
+        COLS.forEach((c, i) => { xlsStyle(hr.getCell(i + 1), { bold: true, bg: XLS_COLOR.headerBg, size: 9.5 }); hr.getCell(i + 1).value = c[0]; });
+        xlsAutoHeight(hr, COLS.map((c, i) => ({ text: c[0], width: c[1] })), { size: 9.5 });
+        r++;
+        serials.forEach((sn, idx) => {
+          const f = ((it.res[sn] || {}).fields) || {};
+          const s = gasSteps(def, f);
+          const jdg = (it.res[sn] || {}).jdg || '-';
+          const row = ws.getRow(r);
+          const zebra = (idx % 2) ? { bg: XLS_COLOR.zebraBg } : {};
+          xlsStyle(row.getCell(1), Object.assign({ size: 9.5 }, zebra)); row.getCell(1).value = sn;
+          if (!s) {
+            ws.mergeCells(r, 2, r, LAST - 1);
+            xlsStyle(row.getCell(2), Object.assign({ size: 9.5, color: XLS_COLOR.gray }, zebra));
+            row.getCell(2).value = '측정값 미입력';
+          } else {
+            [s.atm, s.meas, s.diff, s.time, s.num, s.den].forEach((v, i) => {
+              xlsStyle(row.getCell(i + 2), Object.assign({ size: 9.5 }, zebra));
+              row.getCell(i + 2).value = Number(v);
+            });
+            xlsStyle(row.getCell(8), Object.assign({ size: 9.5, bold: true }, zebra));
+            row.getCell(8).value = Number(s.val.toFixed(4));
+          }
+          xlsStyle(row.getCell(LAST), Object.assign({ size: 9.5, bold: true }, zebra, xlsJudgeStyle(jdg)));
+          row.getCell(LAST).value = jdg;
+          r++;
+        });
+        r++;
+        // 산출과정 — 제조번호별로 숫자를 그대로 대입한 식
+        const anyStep = serials.some(sn => gasSteps(def, ((it.res[sn] || {}).fields) || {}));
+        if (anyStep) {
+          ws.mergeCells(r, 1, r, LAST);
+          xlsStyle(ws.getCell(r, 1), { bold: true, bg: XLS_COLOR.headerBg, align: 'left' });
+          ws.getCell(r, 1).value = '산출과정 (측정값 대입)';
+          r++;
+          const totalW = COLS.reduce((a, c) => a + c[1], 0);
+          serials.forEach(sn => {
+            const s = gasSteps(def, ((it.res[sn] || {}).fields) || {});
+            if (!s) return;
+            const txt = sn + '  =  ' + s.expr + '  =  ' + gasNum(s.num) + ' ÷ ' + gasNum(s.den)
+              + ' × 100  =  ' + s.val.toFixed(4) + ' %/년';
+            ws.mergeCells(r, 1, r, LAST);
+            xlsStyle(ws.getCell(r, 1), { size: 9, align: 'left' });
+            ws.getCell(r, 1).value = txt;
+            xlsAutoHeight(ws.getRow(r), [{ text: txt, width: totalW }], { size: 9 });
+            r++;
+          });
+        }
       });
 
       // ====== 3-2. 부분방전 인가부분별 실측값 Sheet ======
